@@ -1,0 +1,103 @@
+# DevShopChatBoard: todo
+
+The build plan, in phases. Each phase ends with something you can run. See [README.md](README.md) for the design.
+
+(This is the todo list for building devshop itself, not the `todo.md` that the agents write for a sprint.)
+
+---
+
+## v1: CLI
+
+### Phase 0: Project setup
+
+- [x] Entry point in `cmd/devshop`; `go build ./cmd/devshop` produces the `devshop` binary
+- [x] YAML library added to `go.mod`
+- [x] `go vet ./...` and `go test ./...` pass
+
+### Phase 1: Sprint, cards and mail on disk
+
+- [x] `devshop.yaml`: load it, fill defaults, reject unknown keys and unknown roles
+- [x] Find the project root from any subfolder (walk up to `devshop.yaml`, or use `DEVSHOP_HOME`)
+- [x] Acting role comes from `DEVSHOP_ROLE`; it defaults to `user` (you)
+- [x] `devshop init --repo <url-or-path> --prompt "..."`: write a default `devshop.yaml` if missing, clone the repo into `workspace/`, create `sprints/sprint-NNN/`, send a kickoff mail to `cto`
+- [x] Only one active sprint; `devshop close` ends it (user only; refuses while cards are open unless `--force`)
+- [x] Cards: YAML schema, IDs (`DS-001`, ...), safe writes, a history entry for every change
+- [x] Card state machine: `backlog → todo → in_progress → review → qa → pr → done`, plus `blocked` and `split`
+- [x] `devshop card add | show | list | move`; only the user can `--force` a move the rules don't allow
+- [x] `devshop priority <ID> <N>`
+- [x] Mail: `devshop mail send | list | show`, `--to team` for everyone, read and unread per role
+- [x] `devshop status`: sprint summary, cards by column, your unread mail
+
+### Phase 2: Git worktrees and PRs
+
+- [ ] Handle an empty repo by making a first commit on the base branch
+- [ ] Moving a card to `in_progress` creates branch `card/<ID>-<slug>` off `main` and a worktree at `workspace/cards/<ID>`
+- [ ] Commits made in a turn are authored as the role (`jr-dev <jr-dev@devshop.local>`)
+- [ ] `devshop card diff <ID>`: the card's diff against `main`
+- [ ] Before `pr`, check that the branch merges cleanly (`git merge-tree`); if not, send it back to `in_progress`
+- [ ] Write PR files: `prs/<ID>.md` (summary, review and QA results, how to test, merge command) and `prs/<ID>.patch`
+- [ ] `devshop merge <ID>`: `git merge --no-ff` in the main clone, mark the card done, remove the worktree
+- [ ] `devshop status` notices branches you merged by hand and does the same cleanup
+
+### Phase 3: Workflow rules
+
+- [ ] Reviewer routing: `jr-dev` → `sr-dev`, `sr-dev` → `cto`, plus `dba` for `db` cards and `sec` for `security` cards
+- [ ] `devshop review <ID> approve | changes "notes"`: assigned reviewers only; every reviewer must approve before `qa`
+- [ ] `devshop qa <ID> pass | fail "notes"`: `qa` only; results saved under `qa/<ID>/`
+- [ ] Each review and QA result is also sent as mail on the card's thread
+- [ ] `review_failures` counter; at the limit the card stops, and `cto` and `sr-dev` get mail asking for a split
+- [ ] `devshop card split <ID>`: create child cards with `parent` set, mark the parent `split`
+- [ ] `depends_on`: a card can't start until the cards it depends on are done
+- [ ] Per-command role permissions (who may move, approve, pass, split, close)
+
+### Phase 4: pi runner
+
+- [ ] `devshop doctor`: check that git, node, python and pi are installed and that each configured model answers a tool call
+- [ ] Find out whether Unsloth Studio loads a requested model on demand, and how long a swap between gemma and Qwen4 takes. If swaps are slow, group turns by model
+- [ ] Default role briefs in `roles/<role>.md`, written by `init`
+- [ ] Prompt builder: role brief + card + mail thread + diff + a cheat sheet of `devshop` commands, trimmed to fit the context size
+- [ ] Run `pi --mode json --no-session --provider --model --tools` in the card's worktree, with `DEVSHOP_*` env vars set and a timeout
+- [ ] Save each turn's JSONL to `logs/`; print a short summary (tool calls, final text)
+- [ ] Cope with small-model failures: empty replies, replies that are all thinking, malformed tool calls
+
+### Phase 5: Turn loop and planning
+
+- [ ] Work picker: for each role, unread mail first, then the highest-priority card it owns or must review
+- [ ] `devshop step` (one round) and `devshop run --rounds N`; stop when nobody has work
+- [ ] `devshop plan`: `cto` drafts `plan.md`, the team comments by mail, `cto` revises, `cto` and `sr-dev` write `todo.md`, `sr-dev` turns it into cards
+- [ ] Rebuild `todo.md` from the cards after every round
+- [ ] Ctrl+C stops cleanly after the current turn
+
+### Phase 6: Publish HTML
+
+- [ ] Board page: columns, cards with priority, assignee, labels and review failures
+- [ ] Inbox page: folders by role and by card, a message list, a reading pane
+- [ ] Card page: history, mail thread, and a patch viewer
+- [ ] `devshop publish`, and publish automatically after each round
+
+### Phase 7: First real sprint
+
+- [ ] Run a full sprint against a small sample repo (for example, a tiny Node API)
+- [ ] Tune the role briefs based on what goes wrong
+- [ ] Settle the open questions in the README
+
+---
+
+## v2: REST API + client
+
+- [ ] `devshop serve`: a REST API over the same files (sprint, cards, mail, PRs)
+- [ ] An endpoint for every CLI action
+- [ ] Simple client: board with drag-and-drop, inbox, patch viewer, compose box
+- [ ] Desktop window using a Go webview library, with the browser as a fallback
+- [ ] Run agents in pi's RPC mode to stream a turn live, and stop or redirect it
+- [ ] Scheduler: a cron-style job wakes the next agent on an interval; pause and resume from the client
+- [ ] Watch the files so hand edits show up in the client right away
+
+## v3: Client/server across machines
+
+- [ ] Split the server (sprint, board, mail) from the workers
+- [ ] Worker registration: models, GPU, OS, installed tools
+- [ ] Card leases that expire, so no two workers take the same card
+- [ ] Workers clone the repo, work locally and push branches to a shared remote
+- [ ] Auth for users and workers
+- [ ] Several humans in one sprint

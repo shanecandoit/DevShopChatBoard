@@ -1,0 +1,11 @@
+# Built binary
+/devshop
+/devshop.exe
+DevShopChatBoard
+DevShopChatBoard.exe
+
+
+# Created when you try devshop out inside this folder
+/devshop.yaml
+/sprints/
+/workspace/

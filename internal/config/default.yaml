@@ -1,0 +1,28 @@
+# devshop.yaml: settings for this devshop project.
+#
+# Model IDs must match a model your Unsloth server offers
+# (curl http://127.0.0.1:8888/v1/models) and that is listed in
+# pi's ~/.pi/agent/models.json.
+
+pi:
+  command: pi
+  provider: unsloth                                # provider name in ~/.pi/agent/models.json
+  model: lmstudio-community/gemma-4-E4B-it-GGUF    # default model for every role
+  turn_timeout: 10m                                # a turn that runs longer is stopped
+
+rules:
+  max_review_failures: 2                           # rejections before a card is split
+  base_branch: main
+  card_prefix: DS
+  turn_order: [cto, sr-dev, jr-dev, dba, sec, qa, tech-writer, marketer]
+
+# Any role can set its own provider and model.
+roles:
+  cto:         { tools: [read, grep, find, ls, bash] }
+  sr-dev:      { model: unsloth/Qwen4-35B-A3B-GGUF, tools: [read, bash, edit, write] }
+  jr-dev:      { model: unsloth/Qwen4-35B-A3B-GGUF, tools: [read, bash, edit, write] }
+  qa:          { tools: [read, bash, edit, write] }
+  dba:         { tools: [read, bash, edit, write] }
+  sec:         { tools: [read, grep, find, ls, bash] }
+  marketer:    { tools: [read, bash, edit, write] }
+  tech-writer: { tools: [read, bash, edit, write] }
