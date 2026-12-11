@@ -7,5 +7,6 @@ DevShopChatBoard.exe
 
 # Created when you try devshop out inside this folder
 /devshop.yaml
+/roles/
 /sprints/
 /workspace/

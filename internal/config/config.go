@@ -42,10 +42,11 @@ type Config struct {
 
 // Pi says how to run pi, the agent that does each turn.
 type Pi struct {
-	Command     string        `yaml:"command"`
-	Provider    string        `yaml:"provider"`
-	Model       string        `yaml:"model"`
-	TurnTimeout time.Duration `yaml:"turn_timeout"`
+	Command        string        `yaml:"command"`
+	Provider       string        `yaml:"provider"`
+	Model          string        `yaml:"model"`
+	TurnTimeout    time.Duration `yaml:"turn_timeout"`
+	PromptMaxBytes int           `yaml:"prompt_max_bytes"`
 }
 
 // Rules are the sprint's workflow settings.
@@ -105,6 +106,9 @@ func (c *Config) applyDefaults() {
 	if c.Pi.TurnTimeout == 0 {
 		c.Pi.TurnTimeout = 10 * time.Minute
 	}
+	if c.Pi.PromptMaxBytes == 0 {
+		c.Pi.PromptMaxBytes = 16000
+	}
 	if c.Rules.MaxReviewFailures == 0 {
 		c.Rules.MaxReviewFailures = 2
 	}
@@ -132,6 +136,9 @@ func (c *Config) validate() error {
 	}
 	if c.Pi.TurnTimeout < 0 {
 		add("pi.turn_timeout must be positive")
+	}
+	if c.Pi.PromptMaxBytes < 2048 {
+		add("pi.prompt_max_bytes must be at least 2048")
 	}
 	if c.Rules.MaxReviewFailures < 1 {
 		add("rules.max_review_failures must be at least 1")

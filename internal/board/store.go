@@ -14,8 +14,9 @@ import (
 
 // Store reads and writes the card files in one sprint's cards/ folder.
 type Store struct {
-	Dir    string // the sprint's cards/ folder
-	Prefix string // card ID prefix, e.g. "DS"
+	Dir     string // the sprint's cards/ folder
+	Prefix  string // card ID prefix, e.g. "DS"
+	FirstID int    // minimum ID number for new cards
 }
 
 func (s *Store) path(id string) string { return filepath.Join(s.Dir, id+".yaml") }
@@ -106,13 +107,9 @@ func (s *Store) Create(c *Card) error {
 	if err := os.MkdirAll(s.Dir, 0o755); err != nil {
 		return err
 	}
-	ids, err := s.ids()
+	n, err := s.NextNumber()
 	if err != nil {
 		return err
-	}
-	n := 1
-	if len(ids) > 0 {
-		n = ids[len(ids)-1] + 1
 	}
 	// Someone else may claim the same number first; if so, try the next one.
 	for range 100 {
@@ -134,4 +131,17 @@ func (s *Store) Create(c *Card) error {
 		n++
 	}
 	return errors.New("could not find a free card ID")
+}
+
+// NextNumber returns the next unused number in this store.
+func (s *Store) NextNumber() (int, error) {
+	ids, err := s.ids()
+	if err != nil {
+		return 0, err
+	}
+	n := max(1, s.FirstID)
+	if len(ids) > 0 {
+		n = max(n, ids[len(ids)-1]+1)
+	}
+	return n, nil
 }

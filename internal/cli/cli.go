@@ -39,13 +39,20 @@ Usage: devshop <command> [arguments]
 Sprint:
   init --repo <url-or-path> --prompt "..."    start a sprint (--prompt-file reads a file)
   status                                      show the board
+  merge <ID>                                  merge a card's PR
   close [--force]                             end the sprint
+  doctor [--switch]                           check the tools and model tool calls
+  turn <role> <ID>                            run one Pi turn on a card
 
 Cards:
   card add "<title>" [flags]                  add a card (devshop card add -h lists flags)
   card show <ID>                              print a card
   card list [--status S] [--role R]           list cards
   card move <ID> <status> [--note "..."]      move a card along the board
+  card diff <ID>                              show the committed card diff
+  card split <ID> "<child>" "<child>" [...]   replace a card with smaller cards
+  review <ID> approve|changes "notes"         submit a review as an assigned reviewer
+  qa <ID> pass|fail "notes" [--test FILE]     record QA as the qa role
   priority <ID> <1-5>                         set a card's priority (1 is highest)
 
 Mail:
@@ -109,6 +116,22 @@ func dispatch(env Env, name string, args []string) error {
 		return inProject(env, args, cmdCard)
 	case "priority":
 		return inProject(env, args, cmdPriority)
+	case "merge":
+		return inProject(env, args, cmdMerge)
+	case "review":
+		return inProject(env, args, cmdReview)
+	case "qa":
+		return inProject(env, args, cmdQA)
+	case "doctor", "turn":
+		// Pi may call devshop itself, so do not hold the project lock.
+		p, err := openProject(env)
+		if err != nil {
+			return err
+		}
+		if name == "doctor" {
+			return cmdDoctor(p, args)
+		}
+		return cmdTurn(p, args)
 	case "mail":
 		return inProject(env, args, cmdMail)
 	}
@@ -138,7 +161,7 @@ func inProject(env Env, args []string, run func(*project, []string) error) error
 	if err != nil {
 		return err
 	}
-	return run(p, args)
+	return withProjectLock(p.root, func() error { return run(p, args) })
 }
 
 func openProject(env Env) (*project, error) {
@@ -179,9 +202,33 @@ func (p *project) needSprint() error {
 	if err != nil {
 		return err
 	}
+	if id := p.env.Getenv("DEVSHOP_SPRINT"); id != "" && id != s.ID {
+		return fmt.Errorf("this turn belongs to %s; the active sprint is %s", id, s.ID)
+	}
 	p.sprint = s
 	p.cards = &board.Store{Dir: s.CardsDir(), Prefix: p.cfg.Rules.CardPrefix}
 	p.mail = &mail.Store{Dir: s.MailDir()}
+	return nil
+}
+
+// allocateCardIDs keeps IDs unique across sprints, since worktree paths and
+// branches are shared by the project.
+func (p *project) allocateCardIDs() error {
+	all, err := sprint.All(p.root)
+	if err != nil {
+		return err
+	}
+	for _, s := range all {
+		if s.ID == p.sprint.ID {
+			continue
+		}
+		other := board.Store{Dir: s.CardsDir(), Prefix: p.cards.Prefix}
+		n, err := other.NextNumber()
+		if err != nil {
+			return err
+		}
+		p.cards.FirstID = max(p.cards.FirstID, n)
+	}
 	return nil
 }
 

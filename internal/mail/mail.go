@@ -23,15 +23,16 @@ const Team = "team"
 
 // Message is one piece of mail.
 type Message struct {
-	ID      string    `yaml:"id"`
-	Thread  string    `yaml:"thread,omitempty"` // usually a card ID
-	From    string    `yaml:"from"`
-	To      []string  `yaml:"to,flow"`
-	Cc      []string  `yaml:"cc,omitempty,flow"`
-	Subject string    `yaml:"subject"`
-	At      time.Time `yaml:"at"`
-	Body    string    `yaml:"body"`
-	ReadBy  []string  `yaml:"read_by,omitempty,flow"`
+	ID            string    `yaml:"id"`
+	Thread        string    `yaml:"thread,omitempty"` // usually a card ID
+	From          string    `yaml:"from"`
+	To            []string  `yaml:"to,flow"`
+	Cc            []string  `yaml:"cc,omitempty,flow"`
+	Subject       string    `yaml:"subject"`
+	At            time.Time `yaml:"at"`
+	Body          string    `yaml:"body"`
+	ReadBy        []string  `yaml:"read_by,omitempty,flow"`
+	WorkflowEvent string    `yaml:"workflow_event,omitempty"`
 }
 
 // IsFor reports whether the message is in role's inbox: addressed or copied

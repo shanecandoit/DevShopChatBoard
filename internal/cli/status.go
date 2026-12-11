@@ -34,6 +34,14 @@ func cmdStatus(p *project, args []string) error {
 	if err != nil {
 		return err
 	}
+	if err := p.syncWorkflow(cards...); err != nil {
+		return err
+	}
+	for _, c := range cards {
+		if err := p.reconcileMerge(c); err != nil {
+			return err
+		}
+	}
 
 	s := p.sprint
 	fmt.Fprintf(p.out(), "%s (%s), started %s\n", s.ID, s.Status, s.StartedAt.Format("2006-01-02 15:04 MST"))

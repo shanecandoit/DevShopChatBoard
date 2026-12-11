@@ -3,6 +3,7 @@ package gitx
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -13,8 +14,22 @@ import (
 // Run runs git in dir and returns its trimmed stdout. On failure the error
 // includes git's stderr.
 func Run(dir string, args ...string) (string, error) {
+	out, err := run(dir, nil, args...)
+	return strings.TrimSpace(string(out)), err
+}
+
+type commandError struct {
+	message string
+	err     error
+}
+
+func (e *commandError) Error() string { return e.message }
+func (e *commandError) Unwrap() error { return e.err }
+
+func run(dir string, env []string, args ...string) ([]byte, error) {
 	cmd := exec.Command("git", args...)
 	cmd.Dir = dir
+	cmd.Env = append(cmd.Environ(), env...)
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
@@ -23,9 +38,22 @@ func Run(dir string, args ...string) (string, error) {
 		if msg == "" {
 			msg = err.Error()
 		}
-		return "", fmt.Errorf("git %s: %s", strings.Join(args, " "), msg)
+		return stdout.Bytes(), &commandError{fmt.Sprintf("git %s: %s", strings.Join(args, " "), msg), err}
 	}
-	return strings.TrimSpace(stdout.String()), nil
+	return stdout.Bytes(), nil
+}
+
+func exited(err error, code int) bool {
+	var exit *exec.ExitError
+	return errors.As(err, &exit) && exit.ExitCode() == code
+}
+
+// Identity sets the author and committer for Git commands run by a role.
+func Identity(role string) []string {
+	return []string{
+		"GIT_AUTHOR_NAME=" + role, "GIT_AUTHOR_EMAIL=" + role + "@devshop.local",
+		"GIT_COMMITTER_NAME=" + role, "GIT_COMMITTER_EMAIL=" + role + "@devshop.local",
+	}
 }
 
 // Clone clones src (a URL or a local path) into dst.

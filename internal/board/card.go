@@ -34,6 +34,9 @@ type Card struct {
 	Labels         []string `yaml:"labels,omitempty,flow"`
 	Branch         string   `yaml:"branch,omitempty"`
 	Worktree       string   `yaml:"worktree,omitempty"`
+	StartCommit    string   `yaml:"start_commit,omitempty"`
+	ReviewCommit   string   `yaml:"review_commit,omitempty"`
+	PRCommit       string   `yaml:"pr_commit,omitempty"`
 	DependsOn      []string `yaml:"depends_on,omitempty,flow"`
 	Parent         string   `yaml:"parent,omitempty"`
 	ReviewFailures int      `yaml:"review_failures"`
@@ -45,12 +48,14 @@ type Card struct {
 
 // Event is one line of a card's history.
 type Event struct {
-	At    time.Time `yaml:"at"`
-	By    string    `yaml:"by"`
-	Event string    `yaml:"event"`
-	From  string    `yaml:"from,omitempty"`
-	To    string    `yaml:"to,omitempty"`
-	Note  string    `yaml:"note,omitempty"`
+	At     time.Time `yaml:"at"`
+	By     string    `yaml:"by"`
+	Event  string    `yaml:"event"`
+	From   string    `yaml:"from,omitempty"`
+	To     string    `yaml:"to,omitempty"`
+	Note   string    `yaml:"note,omitempty"`
+	Commit string    `yaml:"commit,omitempty"`
+	Tests  []string  `yaml:"tests,omitempty"`
 }
 
 // Validate checks the fields a person might get wrong when editing by hand.

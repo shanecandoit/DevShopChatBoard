@@ -30,35 +30,36 @@ The build plan, in phases. Each phase ends with something you can run. See [READ
 
 ### Phase 2: Git worktrees and PRs
 
-- [ ] Handle an empty repo by making a first commit on the base branch
-- [ ] Moving a card to `in_progress` creates branch `card/<ID>-<slug>` off `main` and a worktree at `workspace/cards/<ID>`
-- [ ] Commits made in a turn are authored as the role (`jr-dev <jr-dev@devshop.local>`)
-- [ ] `devshop card diff <ID>`: the card's diff against `main`
-- [ ] Before `pr`, check that the branch merges cleanly (`git merge-tree`); if not, send it back to `in_progress`
-- [ ] Write PR files: `prs/<ID>.md` (summary, review and QA results, how to test, merge command) and `prs/<ID>.patch`
-- [ ] `devshop merge <ID>`: `git merge --no-ff` in the main clone, mark the card done, remove the worktree
-- [ ] `devshop status` notices branches you merged by hand and does the same cleanup
+- [x] Handle an empty repo by making a first commit on the base branch
+- [x] Moving a card to `in_progress` creates branch `card/<ID>-<slug>` off `main` and a worktree at `workspace/cards/<ID>`
+- [x] Commits made in a turn are authored as the role (`jr-dev <jr-dev@devshop.local>`)
+- [x] `devshop card diff <ID>`: the card's diff against `main`
+- [x] Before `pr`, check that the branch merges cleanly (`git merge-tree`); if not, send it back to `in_progress`
+- [x] Write PR files: `prs/<ID>.md` (summary, review and QA results, how to test, merge command) and `prs/<ID>.patch`
+- [x] `devshop merge <ID>`: `git merge --no-ff` in the main clone, mark the card done, remove the worktree
+- [x] `devshop status` notices branches you merged by hand and does the same cleanup
 
 ### Phase 3: Workflow rules
 
-- [ ] Reviewer routing: `jr-dev` → `sr-dev`, `sr-dev` → `cto`, plus `dba` for `db` cards and `sec` for `security` cards
-- [ ] `devshop review <ID> approve | changes "notes"`: assigned reviewers only; every reviewer must approve before `qa`
-- [ ] `devshop qa <ID> pass | fail "notes"`: `qa` only; results saved under `qa/<ID>/`
-- [ ] Each review and QA result is also sent as mail on the card's thread
-- [ ] `review_failures` counter; at the limit the card stops, and `cto` and `sr-dev` get mail asking for a split
-- [ ] `devshop card split <ID>`: create child cards with `parent` set, mark the parent `split`
-- [ ] `depends_on`: a card can't start until the cards it depends on are done
-- [ ] Per-command role permissions (who may move, approve, pass, split, close)
+- [x] Reviewer routing: `jr-dev` → `sr-dev`, `sr-dev` → `cto`, plus `dba` for `db` cards and `sec` for `security` cards
+- [x] `devshop review <ID> approve | changes "notes"`: assigned reviewers only; every reviewer must approve before `qa`
+- [x] `devshop qa <ID> pass | fail "notes"`: `qa` only; results saved under `qa/<ID>/`
+- [x] Each review and QA result is also sent as mail on the card's thread
+- [x] `review_failures` counter; at the limit the card stops, and `cto` and `sr-dev` get mail asking for a split
+- [x] `devshop card split <ID>`: create child cards with `parent` set, mark the parent `split`
+- [x] `depends_on`: a card can't start until the cards it depends on are done
+- [x] Per-command role permissions (who may move, approve, pass, split, close)
 
 ### Phase 4: pi runner
 
-- [ ] `devshop doctor`: check that git, node, python and pi are installed and that each configured model answers a tool call
+- [x] `devshop doctor`: check that git, node, python and pi are installed and that each configured model answers a tool call
 - [ ] Find out whether Unsloth Studio loads a requested model on demand, and how long a swap between gemma and Qwen4 takes. If swaps are slow, group turns by model
-- [ ] Default role briefs in `roles/<role>.md`, written by `init`
-- [ ] Prompt builder: role brief + card + mail thread + diff + a cheat sheet of `devshop` commands, trimmed to fit the context size
-- [ ] Run `pi --mode json --no-session --provider --model --tools` in the card's worktree, with `DEVSHOP_*` env vars set and a timeout
-- [ ] Save each turn's JSONL to `logs/`; print a short summary (tool calls, final text)
-- [ ] Cope with small-model failures: empty replies, replies that are all thinking, malformed tool calls
+  - `devshop doctor --switch` measures warm probes and switches in both directions. Actual Gemma and Qwen4 timings are pending a reachable Studio instance with both models configured in Pi.
+- [x] Default role briefs in `roles/<role>.md`, written by `init`
+- [x] Prompt builder: role brief + card + mail thread + diff + a cheat sheet of `devshop` commands, trimmed to fit the context size
+- [x] Run `pi --mode json --no-session --provider --model --tools` in the card's worktree, with `DEVSHOP_*` env vars set and a timeout
+- [x] Save each turn's JSONL to `logs/`; print a short summary (tool calls, final text)
+- [x] Cope with small-model failures: empty replies, replies that are all thinking, malformed tool calls
 
 ### Phase 5: Turn loop and planning
 

@@ -9,6 +9,7 @@ pi:
   provider: unsloth                                # provider name in ~/.pi/agent/models.json
   model: lmstudio-community/gemma-4-E4B-it-GGUF    # default model for every role
   turn_timeout: 10m                                # a turn that runs longer is stopped
+  prompt_max_bytes: 16000                          # budget for the prompt built by devshop
 
 rules:
   max_review_failures: 2                           # rejections before a card is split

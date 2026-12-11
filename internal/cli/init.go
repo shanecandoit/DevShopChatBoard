@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"DevShopChatBoard/internal/agent"
 	"DevShopChatBoard/internal/config"
 	"DevShopChatBoard/internal/fileio"
 	"DevShopChatBoard/internal/gitx"
@@ -59,6 +60,10 @@ func cmdInit(env Env, args []string) error {
 	if err != nil {
 		return err
 	}
+	return withProjectLock(root, func() error { return startSprint(env, root, resolve(*repo), *repo, text) })
+}
+
+func startSprint(env Env, root, localRepo, repo, text string) error {
 	cfgPath := filepath.Join(root, config.FileName)
 	if _, err := os.Stat(cfgPath); errors.Is(err, os.ErrNotExist) {
 		if err := fileio.WriteAtomic(cfgPath, config.DefaultYAML); err != nil {
@@ -82,12 +87,12 @@ func cmdInit(env Env, args []string) error {
 	}
 
 	// A local folder is recorded as an absolute path; URLs are kept as given.
-	src := *repo
-	if info, err := os.Stat(resolve(src)); err == nil && info.IsDir() {
-		src = resolve(src)
+	src := repo
+	if info, err := os.Stat(localRepo); err == nil && info.IsDir() {
+		src = localRepo
 	}
 	name := gitx.RepoName(src)
-	if name == "cards" {
+	if strings.EqualFold(name, "cards") {
 		name = "cards-repo" // workspace/cards holds the card worktrees
 	}
 	dst := filepath.Join(root, "workspace", name)
@@ -107,9 +112,11 @@ func cmdInit(env Env, args []string) error {
 		}
 	}
 	base := cfg.Rules.BaseBranch
-	if !gitx.HasBranch(dst, base) {
-		fmt.Fprintf(env.Stderr, "warning: %s has no %q branch yet. If it uses another name, set rules.base_branch in %s.\n",
-			relDst, base, config.FileName)
+	if err := gitx.EnsureBase(dst, base); err != nil {
+		return err
+	}
+	if err := agent.WriteBriefs(root, cfg.RoleNames()); err != nil {
+		return err
 	}
 
 	s := &sprint.Sprint{Prompt: text, Repo: src, RepoDir: relDst, BaseBranch: base}

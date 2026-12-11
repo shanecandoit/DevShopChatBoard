@@ -11,21 +11,24 @@ import (
 	"DevShopChatBoard/internal/board"
 	"DevShopChatBoard/internal/config"
 	"DevShopChatBoard/internal/fileio"
+	"DevShopChatBoard/internal/gitx"
 )
 
 func cmdCard(p *project, args []string) error {
 	if len(args) == 0 {
-		return usagef("card needs a subcommand: add, show, list or move")
+		return usagef("card needs a subcommand: add, show, list, move, diff or split")
 	}
 	sub, rest := args[0], args[1:]
 	run := map[string]func(*project, []string) error{
-		"add":  cardAdd,
-		"show": cardShow,
-		"list": cardList,
-		"move": cardMove,
+		"add":   cardAdd,
+		"show":  cardShow,
+		"list":  cardList,
+		"move":  cardMove,
+		"diff":  cardDiff,
+		"split": cardSplit,
 	}[sub]
 	if run == nil {
-		return usagef("unknown card subcommand %q (want add, show, list or move)", sub)
+		return usagef("unknown card subcommand %q (want add, show, list, move, diff or split)", sub)
 	}
 	if err := p.needSprint(); err != nil {
 		return err
@@ -103,6 +106,9 @@ func cardAdd(p *project, args []string) error {
 		c.Parent = id
 	}
 	c.Log(board.Event{By: p.role, Event: "created"})
+	if err := p.allocateCardIDs(); err != nil {
+		return err
+	}
 	if err := p.cards.Create(c); err != nil {
 		return err
 	}
@@ -119,16 +125,21 @@ func (p *project) existingCard(id string) (string, error) {
 	return norm, nil
 }
 
-func cardShow(p *project, args []string) error {
-	fs := newFlags(p.env, "card show", "card show <ID>")
+func cardArg(p *project, command string, args []string) (*board.Card, error) {
+	synopsis := command + " <ID>"
+	fs := newFlags(p.env, command, synopsis)
 	pos, err := parse(fs, args)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if err := wantArgs(pos, 1, "card show <ID>"); err != nil {
-		return err
+	if err := wantArgs(pos, 1, synopsis); err != nil {
+		return nil, err
 	}
-	c, err := p.cards.Get(pos[0])
+	return p.cards.Get(pos[0])
+}
+
+func cardShow(p *project, args []string) error {
+	c, err := cardArg(p, "card show", args)
 	if err != nil {
 		return err
 	}
@@ -207,13 +218,55 @@ func cardMove(p *project, args []string) error {
 	if err != nil {
 		return err
 	}
-	from := c.Status
-	if err := c.Move(to, p.role, *force, strings.TrimSpace(*note)); err != nil {
+	if c.Status != to && !board.CanMove(c.Status, to) && !*force {
+		return c.Move(to, p.role, false, "")
+	}
+	if err := p.allowMove(c, to, *force); err != nil {
 		return err
 	}
-	// The agent that starts a card owns it, unless it was already assigned.
-	if to == board.InProgress && c.Assignee == "" && p.role != config.User {
-		c.Assignee = p.role
+	n := strings.TrimSpace(*note)
+	switch to {
+	case board.InProgress:
+		if err := p.checkDependencies(c); err != nil {
+			return err
+		}
+		if err := p.startWorktree(c); err != nil {
+			return err
+		}
+		if c.Status == to {
+			fmt.Fprintf(p.out(), "%s worktree: %s\n", c.ID, c.Worktree)
+			return nil
+		}
+		if c.Assignee == "" && p.role != config.User {
+			c.Assignee = p.role
+		}
+		c.ReviewCommit, c.PRCommit = "", ""
+	case board.Review:
+		if c.Status == to {
+			return c.Move(to, p.role, *force, n)
+		}
+		if err := p.routeReviewers(c); err != nil {
+			return err
+		}
+		if err := p.startWorktree(c); err != nil {
+			return err
+		}
+		c.ReviewCommit, err = gitx.BranchTip(p.repo(), c.Branch)
+		if err != nil {
+			return err
+		}
+	case board.PR:
+		if c.Status != to {
+			return p.preparePR(c, *force, n)
+		}
+	}
+	return p.saveMove(c, to, *force, n)
+}
+
+func (p *project) saveMove(c *board.Card, to board.Status, force bool, note string) error {
+	from := c.Status
+	if err := c.Move(to, p.role, force, note); err != nil {
+		return err
 	}
 	if err := p.cards.Save(c); err != nil {
 		return err

@@ -7,7 +7,7 @@ The app looks like two things side by side:
 - **A kanban board.** One card per ticket, moving from To Do to Done.
 - **An email client.** The agents talk by mail: kickoff notes, questions, handoffs, review comments, QA reports and PR announcements. You can read every thread and reply.
 
-> **Status:** v1 in progress. Sprints, cards and mail work from the command line. Git worktrees, the review and QA rules, and the agents themselves are next. See [todo.md](todo.md) for what's done and what's left. The rest of this README is the design.
+> **Status:** v1 supports sprints, cards, mail, Git worktrees, review and QA, local PRs, and individual Pi turns. See [todo.md](todo.md) for the remaining work.
 
 ## Build and try it
 
@@ -22,6 +22,17 @@ devshop status
 ```
 
 To act as an agent, set `DEVSHOP_ROLE`, e.g. `DEVSHOP_ROLE=jr-dev devshop card move DS-001 in_progress`.
+
+From the DevShop project root, check the configured models and run one card turn at a time:
+
+```sh
+devshop doctor
+devshop turn jr-dev DS-001
+devshop card diff DS-001
+devshop turn sr-dev DS-001   # after the card enters review
+devshop turn qa DS-001       # after all reviewers approve
+devshop merge DS-001         # once QA passes and the PR is ready
+```
 
 ---
 
@@ -81,9 +92,13 @@ backlog → todo → in_progress → review → qa → pr → done
 
 A card is **done** when its code is reviewed and approved, its QA scripts pass, any docs it affects are updated, and you have merged it into `main`.
 
+Card IDs continue across sprints so their branches and worktree paths stay distinct. A card can start once its prerequisites are done. When a prerequisite is split, all of its replacement cards must be done.
+
 ### 4. Failing cards get split
 
 Each rejection, whether from code review or from QA, adds one to the card's `review_failures` count. When the count reaches the limit (default **2**), the card stops. `cto` or `sr-dev` splits it into two or more smaller child cards. The parent card is marked `split`, and its branch is kept for reference.
+
+From the DevShop project root, the command looks like `devshop card split DS-012 "Validate the request" "Document the response"`.
 
 ### 5. You stay in charge
 
@@ -117,7 +132,7 @@ cd workspace/<repo>
 git merge --no-ff card/DS-012-login-endpoint
 ```
 
-`devshop merge` does the same `git merge --no-ff`, then moves the card to `done` and removes its worktree. If you merge by hand, `devshop status` notices that the branch is in `main` and does the same cleanup.
+`devshop merge` does the same `git merge --no-ff`, then moves the card to `done` and removes its clean worktree. If you merge by hand, `devshop status` notices that the branch is in `main` and does the same cleanup. Git retains worktrees with local changes, and cleanup is retried on subsequent status checks.
 
 **Why a worktree per card:** every card has its own checkout, so half-done work on one card never leaks into another, and QA tests exactly the tree that will be merged. The cost is disk space and setup time: each worktree needs its own `npm install` or Python virtualenv.
 
@@ -166,7 +181,7 @@ Commits made in a turn are authored as the role (`jr-dev <jr-dev@devshop.local>`
 ## Requirements
 
 - Go (see `go.mod`)
-- git
+- [Git 2.38 or newer](https://git-scm.com/docs/git-merge-tree/2.38.0)
 - Node.js 22.19 or newer (for pi, JavaScript projects and Playwright)
 - Python 3
 - pi:
@@ -208,6 +223,8 @@ Three things to watch with local models:
 - **Thinking tokens.** Reasoning models think before they answer, and that counts against the output limit. Leave room for it.
 - **Model swaps.** If roles use different models and only one fits in memory at a time, switching between them can mean a reload on every turn.
 
+Run `devshop doctor --switch` from the DevShop project root to compare warm and alternating tool-call times for configured Unsloth models. The timing includes Pi startup, model loading, and inference. Enable Model auto-switch in Studio's API settings for automatic swaps. [Unsloth Studio auto-switch settings](https://github.com/unslothai/unsloth/blob/main/studio/backend/routes/settings.py)
+
 **OpenRouter (optional):** it is built into pi. Set `OPENROUTER_API_KEY` in your environment, then run `pi --list-models openrouter` to find a model ID.
 
 ### devshop.yaml
@@ -220,6 +237,7 @@ pi:
   provider: unsloth                                # provider name in ~/.pi/agent/models.json
   model: lmstudio-community/gemma-4-E4B-it-GGUF    # default model for every role
   turn_timeout: 10m                                # a turn that runs longer is stopped
+  prompt_max_bytes: 16000                          # budget for the prompt built by devshop
 
 rules:
   max_review_failures: 2                           # rejections before a card is split
@@ -329,6 +347,8 @@ devshop plan                      # team writes plan.md, todo.md and the cards
 devshop run [--rounds N]          # agents take turns until done or N rounds
 devshop step                      # run a single round
 devshop status                    # board summary; also picks up branches you merged by hand
+devshop doctor [--switch]         # check dependencies and model tool calls
+devshop turn jr-dev DS-012        # run one Pi turn on the selected card
 devshop priority DS-012 1         # change a card's priority
 devshop mail send --to sr-dev ... # message a role (or --to team)
 devshop merge DS-012              # merge a PR into main, mark done, remove the worktree
