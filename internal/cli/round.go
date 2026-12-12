@@ -213,7 +213,7 @@ Use devshop mail show <ID> to read a message and devshop mail send --to <role> -
 	if err != nil {
 		return err
 	}
-	if _, err := p.runModelTurn(role, "mail-"+m.ID, cardID, dir, prompt); err != nil {
+	if _, err := p.runModelTurn(role, "mail-"+m.ID, cardID, dir, prompt, p.cfg.Roles[role].Tools); err != nil {
 		return fmt.Errorf("%s on mail %s: %w", role, m.ID, err)
 	}
 	return p.onSprint(func() error {

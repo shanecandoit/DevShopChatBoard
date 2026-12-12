@@ -1,4 +1,4 @@
-// Package pi runs Pi in JSON mode and summarizes the resulting event log.
+// Package pi runs Pi and summarizes its event log.
 package pi
 
 import (
@@ -17,6 +17,7 @@ import (
 // Request contains the inputs to one stateless Pi invocation.
 type Request struct {
 	Command, Dir, Provider, Model, Prompt string
+	SystemPrompt                          string
 	Tools, Env                            []string
 	Timeout                               time.Duration
 	ProbeMarker                           string
@@ -26,12 +27,7 @@ type Request struct {
 func Run(req Request, log *os.File) (Summary, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), req.Timeout)
 	defer cancel()
-	args := []string{"--mode", "json", "--no-session", "--provider", req.Provider, "--model", req.Model}
-	if len(req.Tools) == 0 {
-		args = append(args, "--no-tools")
-	} else {
-		args = append(args, "--tools", strings.Join(req.Tools, ","))
-	}
+	args := arguments(req, "json")
 	if req.ProbeMarker != "" {
 		args = append(args, "--offline", "--no-extensions", "--no-skills", "--no-prompt-templates", "--no-context-files")
 	}
@@ -51,42 +47,62 @@ func Run(req Request, log *os.File) (Summary, error) {
 	start := time.Now()
 	runErr := runProcess(cmd)
 	elapsed := time.Since(start)
-	if _, err := log.Seek(0, io.SeekStart); err != nil {
-		return Summary{}, errors.Join(runErr, err)
-	}
-	summary, err := summarize(log, req.ProbeMarker)
-	summary.Elapsed = elapsed
+	summary, err := readSummary(log, req.ProbeMarker, elapsed)
 	if ctx.Err() != nil {
 		return summary, fmt.Errorf("pi timed out after %s", req.Timeout)
 	}
 	if err != nil {
 		return summary, errors.Join(runErr, err)
 	}
+	return summary, checkSummary(summary, runErr, stderr, req.ProbeMarker != "")
+}
+
+func arguments(req Request, mode string) []string {
+	args := []string{"--mode", mode, "--no-session", "--provider", req.Provider, "--model", req.Model}
+	if req.SystemPrompt != "" {
+		args = append(args, "--system-prompt", req.SystemPrompt)
+	}
+	if len(req.Tools) == 0 {
+		return append(args, "--no-tools")
+	}
+	return append(args, "--tools", strings.Join(req.Tools, ","))
+}
+
+func readSummary(log *os.File, marker string, elapsed time.Duration) (Summary, error) {
+	if _, err := log.Seek(0, io.SeekStart); err != nil {
+		return Summary{}, err
+	}
+	summary, err := summarize(log, marker)
+	summary.Elapsed = elapsed
+	return summary, err
+}
+
+func checkSummary(summary Summary, runErr error, stderr limitedText, probe bool) error {
 	if summary.modelError != "" {
-		return summary, fmt.Errorf("pi: %s", summary.modelError)
+		return fmt.Errorf("pi: %s", summary.modelError)
 	}
 	if runErr != nil {
 		if detail := strings.TrimSpace(string(stderr)); detail != "" {
-			return summary, fmt.Errorf("pi: %w: %s", runErr, detail)
+			return fmt.Errorf("pi: %w: %s", runErr, detail)
 		}
-		return summary, fmt.Errorf("pi: %w", runErr)
+		return fmt.Errorf("pi: %w", runErr)
 	}
-	if req.ProbeMarker != "" && !summary.ProbePassed {
-		return summary, errors.New("model did not complete the read probe")
+	if probe && !summary.ProbePassed {
+		return errors.New("model did not complete the read probe")
 	}
 	if !summary.ended {
-		return summary, errors.New("pi ended without a complete agent_end event")
+		return errors.New("pi ended without a complete agent_end event")
 	}
 	if summary.stopReason == "toolUse" {
-		return summary, errors.New("pi stopped on a tool call before returning a final reply")
+		return errors.New("pi stopped on a tool call before returning a final reply")
 	}
 	if summary.FinalText == "" {
-		return summary, errors.New("pi returned no final text; check the turn log for thinking-only output or failed tool calls")
+		return errors.New("pi returned no final text; check the turn log for thinking-only output or failed tool calls")
 	}
 	if summary.ToolCalls > 0 && summary.ToolErrors == summary.ToolCalls {
-		return summary, errors.New("all tool calls failed; check the turn log for tool errors")
+		return errors.New("all tool calls failed; check the turn log for tool errors")
 	}
-	return summary, nil
+	return nil
 }
 
 // CheckCommand runs an executable's version check with the same launcher.

@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"DevShopChatBoard/internal/agent"
@@ -16,6 +17,8 @@ import (
 	"DevShopChatBoard/internal/sprint"
 	"github.com/gofrs/flock"
 )
+
+var errTurnBusy = errors.New("a Pi turn or planning session is already running for this sprint")
 
 func cmdTurn(p *project, args []string) error {
 	const synopsis = "turn <role> <ID>"
@@ -66,7 +69,7 @@ func (p *project) withTurns(fn func() error) (err error) {
 		return err
 	}
 	if !locked {
-		return errors.New("a Pi turn or planning session is already running for this sprint")
+		return errTurnBusy
 	}
 	defer func() { err = errors.Join(err, lock.Unlock()) }()
 	return fn()
@@ -131,11 +134,11 @@ func (p *project) runCardTurn(role string, c *board.Card) error {
 	if err != nil {
 		return err
 	}
-	_, err = p.runModelTurn(role, c.ID, c.ID, dir, prompt)
+	_, err = p.runModelTurn(role, c.ID, c.ID, dir, prompt, p.cfg.Roles[role].Tools)
 	return err
 }
 
-func (p *project) runModelTurn(role, task, cardID, dir, prompt string) (summary pi.Summary, err error) {
+func (p *project) runModelTurn(role, task, cardID, dir, prompt string, tools []string) (summary pi.Summary, err error) {
 	executable, err := os.Executable()
 	if err != nil {
 		return summary, err
@@ -158,9 +161,13 @@ func (p *project) runModelTurn(role, task, cardID, dir, prompt string) (summary 
 	if launch == nil {
 		launch = pi.Run
 	}
+	var systemPrompt string
+	if strings.HasPrefix(task, "plan-") {
+		systemPrompt = "You are writing an artifact for a software sprint. The context contains the information you need. Write the requested artifact directly as the final reply."
+	}
 	summary, err = launch(pi.Request{
-		Command: p.cfg.Pi.Command, Dir: dir, Provider: provider, Model: model, Tools: p.cfg.Roles[role].Tools,
-		Prompt: prompt, Env: env, Timeout: p.cfg.Pi.TurnTimeout,
+		Command: p.cfg.Pi.Command, Dir: dir, Provider: provider, Model: model, Tools: tools,
+		Prompt: prompt, SystemPrompt: systemPrompt, Env: env, Timeout: p.cfg.Pi.TurnTimeout,
 	}, log)
 	fmt.Fprintf(p.out(), "%d tool calls, %d tool errors, %d malformed JSONL records (%s)\n",
 		summary.ToolCalls, summary.ToolErrors, summary.MalformedLines, summary.Elapsed.Round(time.Millisecond))

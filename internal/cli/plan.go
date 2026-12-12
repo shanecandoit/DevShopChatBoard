@@ -3,6 +3,7 @@ package cli
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -12,6 +13,7 @@ import (
 	"DevShopChatBoard/internal/board"
 	"DevShopChatBoard/internal/config"
 	"DevShopChatBoard/internal/fileio"
+	"DevShopChatBoard/internal/gitx"
 	"DevShopChatBoard/internal/mail"
 )
 
@@ -101,9 +103,13 @@ func (p *project) planSprint() error {
 	}
 	context := "Sprint request\n" + p.sprint.Prompt
 	if state.Draft == "" {
+		files, err := p.planningFiles()
+		if err != nil {
+			return err
+		}
 		state.Draft, err = p.planningTurn("cto", "plan-draft",
-			"Inspect the repository and draft plan.md. Include the goal, scope, architecture, verification, and risks. Return the complete Markdown draft in the final response.",
-			context)
+			"Use the repository snapshot to draft plan.md. Cover the goal, scope, implementation, verification, and risks in about 200 words. Return the Markdown draft in the final response.",
+			context+"\n\nRepository snapshot\n"+files)
 		if err != nil {
 			return err
 		}
@@ -135,7 +141,7 @@ func (p *project) planSprint() error {
 	if state.Breakdown == "" {
 		state.Breakdown, err = p.planningTurn("cto", "plan-breakdown",
 			"Draft the sprint checklist from the revised plan. Identify independent cards, prerequisite order, suitable owners, and acceptance checks. Return a concise checklist for sr-dev.",
-			state.Revised)
+			context+"\n\nRevised plan\n"+state.Revised)
 		if err != nil {
 			return err
 		}
@@ -167,11 +173,15 @@ func (p *project) planningTurn(role, task, instructions, context string) (string
 	if err != nil {
 		return "", err
 	}
-	result, err := p.runModelTurn(role, task, "", p.repo(), prompt)
+	result, err := p.runModelTurn(role, task, "", p.repo(), prompt, nil)
 	if err != nil {
 		return "", fmt.Errorf("%s (%s): %w", task, role, err)
 	}
-	return strings.TrimSpace(result.FinalText), nil
+	text := strings.TrimSpace(result.FinalText)
+	if strings.Contains(text, "<tool_call>") || strings.Contains(text, "<function=") || strings.Contains(text, "<=tool_use>") {
+		return "", fmt.Errorf("%s (%s) returned tool markup in place of the planning text", task, role)
+	}
+	return text, nil
 }
 
 func (p *project) reviewPlan(context string) (string, error) {
@@ -193,7 +203,7 @@ func (p *project) reviewPlan(context string) (string, error) {
 		note := comments[role]
 		if note == "" {
 			note, err = p.planningTurn(role, "plan-feedback",
-				"Review the CTO's draft from your role's perspective. Return a short planning comment for the CTO, including specific changes or checks you would add.",
+				"Review the CTO's draft from your role's perspective. Return a short planning comment for the CTO, with at most three specific checks or changes.",
 				context)
 			if err != nil {
 				return "", err
@@ -210,35 +220,82 @@ func (p *project) reviewPlan(context string) (string, error) {
 	return feedback.String(), nil
 }
 
+func (p *project) planningFiles() (string, error) {
+	files, err := gitx.Run(p.repo(), "ls-files")
+	if err != nil {
+		return "", err
+	}
+	root, err := os.OpenRoot(p.repo())
+	if err != nil {
+		return "", err
+	}
+	defer root.Close()
+	var snapshot strings.Builder
+	for _, name := range []string{"README.md", "package.json", "go.mod", "pyproject.toml", "Cargo.toml"} {
+		f, err := root.Open(name)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return "", err
+		}
+		data, readErr := io.ReadAll(io.LimitReader(f, 1024))
+		closeErr := f.Close()
+		if err := errors.Join(readErr, closeErr); err != nil {
+			return "", err
+		}
+		fmt.Fprintf(&snapshot, "\n%s\n%s\n", name, data)
+	}
+	fmt.Fprintf(&snapshot, "\nTracked paths\n%s\n", files)
+	return snapshot.String(), nil
+}
+
 func (p *project) planTasks(state planningState) (*taskList, error) {
-	instructions := "Turn the CTO checklist into cards. Return only one YAML document. Use this shape and choose an owner from the configured roles. Each depends_on entry must name an earlier card key in the list.\n\n" +
+	instructions := "Turn the CTO checklist into cards. Return only one YAML document. Use the tracked paths for existing file names. Choose owners from the configured roles and list prerequisites before the cards that depend on them.\n\n" +
 		"goal: a one-line sprint goal\ncards:\n  - key: short-lowercase-key\n    title: a card title\n    role: jr-dev\n    type: feature\n    priority: 3\n    labels: []\n    depends_on: []\n    description: what to build\n    acceptance: [a verifiable outcome]\n"
 	cards, err := p.cards.List()
 	if err != nil {
 		return nil, err
 	}
+	files, err := p.planningFiles()
+	if err != nil {
+		return nil, err
+	}
 	var context strings.Builder
-	fmt.Fprintf(&context, "Configured roles\n%s\n\nExisting cards\n", strings.Join(p.cfg.RoleNames(), ", "))
+	fmt.Fprintf(&context, "Sprint request\n%s\n\nConfigured roles\n%s\n\nExisting cards\n", p.sprint.Prompt, strings.Join(p.cfg.RoleNames(), ", "))
 	for _, c := range cards {
 		fmt.Fprintf(&context, "%s %s\n", c.ID, c.Title)
 	}
-	fmt.Fprintf(&context, "\nCTO checklist\n%s\n\nRevised plan\n%s", state.Breakdown, state.Revised)
+	fmt.Fprintf(&context, "\nCTO checklist\n%s\n\nRevised plan\n%s\n\nRepository snapshot\n%s", state.Breakdown, state.Revised, files)
 	text, err := p.planningTurn("sr-dev", "plan-cards", instructions, context.String())
 	if err != nil {
 		return nil, err
 	}
-	if strings.HasPrefix(text, "```") && strings.HasSuffix(text, "```") {
-		_, text, _ = strings.Cut(text, "\n")
-		text = strings.TrimSpace(strings.TrimSuffix(text, "```"))
-	}
 	var tasks taskList
-	if err := fileio.DecodeYAML([]byte(text), &tasks); err != nil {
+	if err := decodeTasks(text, &tasks); err != nil {
 		return nil, fmt.Errorf("sr-dev returned invalid card YAML: %w", err)
 	}
 	if err := p.validateTasks(&tasks); err != nil {
 		return nil, err
 	}
 	return &tasks, nil
+}
+
+func decodeTasks(text string, tasks *taskList) error {
+	err := fileio.DecodeYAML([]byte(text), tasks)
+	if err == nil {
+		return nil
+	}
+	if _, fenced, ok := strings.Cut(text, "```yaml"); ok {
+		text, _, _ = strings.Cut(fenced, "```")
+	} else if strings.HasPrefix(text, "```") && strings.HasSuffix(text, "```") {
+		_, text, _ = strings.Cut(text, "\n")
+		text = strings.TrimSuffix(text, "```")
+	} else {
+		return err
+	}
+	*tasks = taskList{}
+	return fileio.DecodeYAML([]byte(strings.TrimSpace(text)), tasks)
 }
 
 var taskKeyPattern = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)

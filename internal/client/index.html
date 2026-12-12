@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DevShop Workspace</title>
+  <link rel="stylesheet" href="app.css">
+  <script type="module" src="app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#board">Dev<span>Shop</span></a>
+    <nav aria-label="Workspace">
+      <a href="#board" id="nav-board">Board</a>
+      <a href="#inbox" id="nav-inbox">Inbox <span class="unread-count" id="unread" hidden></span></a>
+    </nav>
+    <span id="connection" class="connection" role="status">Connecting</span>
+  </header>
+  <main>
+    <p id="notice" class="notice" role="status" hidden></p>
+    <section id="setup" hidden>
+      <h1>Start a sprint</h1>
+      <form id="start-form" class="panel start-form">
+        <label>Git repository <input name="repo" required placeholder="Local path or Git URL"></label>
+        <label>Sprint request <textarea name="prompt" rows="4" required></textarea></label>
+        <button class="primary" type="submit">Start sprint</button>
+      </form>
+    </section>
+    <div id="workspace" hidden>
+      <header class="heading">
+        <div>
+          <p id="sprint-context" class="sprint-context"></p>
+          <h1 id="view-title">Sprint board</h1>
+          <p id="goal" class="goal"></p>
+        </div>
+        <div class="actions" id="board-actions">
+          <button id="plan">Plan sprint</button>
+          <button id="step">Run one round</button>
+          <button id="new-card" class="primary">New card</button>
+        </div>
+        <button id="compose" class="primary" hidden>Compose</button>
+      </header>
+      <section id="board-view">
+        <div id="board" class="board" tabindex="0" aria-label="Board columns"></div>
+      </section>
+      <section id="inbox-view" hidden class="inbox">
+        <nav class="panel folders" aria-label="Mail folders" id="folders"></nav>
+        <section class="panel message-list" aria-label="Messages">
+          <h2 id="folder-title">Inbox</h2>
+          <ul id="messages"></ul>
+        </section>
+        <article class="panel reading" id="message" aria-label="Reading pane"></article>
+      </section>
+      <section class="autonomy" aria-label="Agent runs">
+        <div class="panel schedule">
+          <h2>Scheduler</h2>
+          <p id="schedule-state"></p>
+          <form id="schedule-form">
+            <label>Interval <input name="interval" value="1m" required></label>
+            <button id="schedule-toggle" type="submit">Resume</button>
+          </form>
+        </div>
+        <div class="panel activity">
+          <div class="section-heading">
+            <h2>Agent activity</h2>
+            <div class="actions">
+              <label class="sr-only" for="job-select">Job</label><select id="job-select"></select>
+              <button id="stop" type="button" disabled>Stop</button>
+            </div>
+          </div>
+          <p id="job-state" role="status"></p>
+          <pre id="job-log" tabindex="0" aria-label="Agent output"></pre>
+          <form id="steer-form">
+            <label class="sr-only" for="steer-message">Steering instruction</label>
+            <input id="steer-message" name="message" placeholder="Instruction for the running agent" maxlength="4000" required>
+            <button id="steer" type="submit" disabled>Redirect</button>
+          </form>
+        </div>
+      </section>
+    </div>
+  </main>
+  <dialog id="card-dialog" aria-labelledby="card-title">
+    <header class="section-heading">
+      <div><p id="card-id" class="sprint-context"></p><h2 id="card-title"></h2></div>
+      <form method="dialog"><button aria-label="Close card">Close</button></form>
+    </header>
+    <div id="card-content"></div>
+  </dialog>
+  <dialog id="new-card-dialog" aria-labelledby="new-card-title">
+    <header class="section-heading">
+      <h2 id="new-card-title">New card</h2>
+      <form method="dialog"><button aria-label="Close new card">Close</button></form>
+    </header>
+    <form id="card-form" class="stack">
+      <label>Title <input name="title" required></label>
+      <label>Assignee <select name="assignee"></select></label>
+      <label>Priority <select name="priority"><option>1</option><option>2</option><option selected>3</option><option>4</option><option>5</option></select></label>
+      <label>Description <textarea name="description" rows="3"></textarea></label>
+      <button class="primary" type="submit">Create card</button>
+    </form>
+  </dialog>
+  <dialog id="compose-dialog" aria-labelledby="compose-title">
+    <header class="section-heading">
+      <h2 id="compose-title">Compose message</h2>
+      <form method="dialog"><button aria-label="Close compose">Close</button></form>
+    </header>
+    <form id="compose-form" class="stack">
+      <label>From <select name="from"></select></label>
+      <label>To <input name="to" list="mail-roles" placeholder="Role names separated by commas" required></label>
+      <datalist id="mail-roles"></datalist>
+      <label>Card <select name="thread"></select></label>
+      <label>Subject <input name="subject"></label>
+      <label>Message <textarea name="body" rows="5" required></textarea></label>
+      <button class="primary" type="submit">Send message</button>
+    </form>
+  </dialog>
+</body>
+</html>

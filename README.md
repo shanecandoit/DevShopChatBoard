@@ -7,7 +7,7 @@ The app looks like two things side by side:
 - **A kanban board.** One card per ticket, moving from To Do to Done.
 - **An email client.** The agents talk by mail: kickoff notes, questions, handoffs, review comments, QA reports and PR announcements. You can read every thread and reply.
 
-> **Status:** The CLI can plan a sprint, run rounds, publish the board and inbox, and serve the local REST API. See [todo.md](todo.md) for the remaining work.
+> DevShop can plan and run a sprint, publish a static board, and serve a live workspace with a local REST API. The live workspace includes the board, inbox, agent controls, and scheduler. See [todo.md](todo.md) for the remaining work.
 
 ## Build and try it
 
@@ -35,7 +35,7 @@ devshop status
 
 `plan` saves its progress between turns. Run it again to resume after an interruption. Each round follows `rules.turn_order`. A role handles its oldest unread message first, then takes its highest-priority eligible card on a later turn. `run` stops when the team is idle or a round makes no recorded progress. Ctrl+C stops after the current turn.
 
-From the DevShop project root, check the configured models and run one card turn at a time:
+You can also run one card turn at a time from the DevShop project root.
 
 ```sh
 devshop doctor
@@ -75,7 +75,7 @@ You give the shop a prompt and a git repo (a URL or a local path). The repo is c
 
 ### 2. Planning
 
-1. `cto` reads the repo and the prompt, then drafts `plan.md`: the goal, what is in and out of scope, the architecture, and the risks.
+1. `cto` receives the tracked paths, common project manifests, and the sprint request, then drafts `plan.md` with the goal, scope, architecture, and risks.
 2. The rest of the team takes turns commenting on the plan by mail. `dba` covers data, `sec` security, `qa` testability, `tech-writer` docs and `marketer` the user-facing angle. `cto` revises the plan.
 3. `cto` and `sr-dev` write `todo.md`, one big list of tasks.
 4. `sr-dev` turns each task into a card, with acceptance criteria, a priority and the role that should do it.
@@ -86,7 +86,7 @@ You can read the plan, edit it, and change priorities before the team starts wor
 
 ### 3. Work
 
-Agents take turns in rounds. On its turn, each agent picks up its highest-priority card or unread mail, does one step of work, and stops. An agent with nothing to do passes. The board and inbox are republished after every round.
+Agents take turns in rounds. On its turn, each agent handles its oldest unread message or works on its highest-priority eligible card. An agent with nothing to do passes. The board and inbox are republished after every round.
 
 A card moves through these stages:
 
@@ -157,7 +157,7 @@ devshop does not talk to the LLM itself. Every agent turn is a run of [pi](https
 For each turn, devshop:
 
 1. Builds a prompt from the role brief, the card YAML, the mail thread for the card, and the diff so far.
-2. Runs pi headless in the card's worktree (or in the main clone, for planning):
+2. Runs Pi in the card's worktree or the main clone for planning. CLI turns use JSON mode. Live API jobs use RPC mode for streaming, steering, and stopping.
    ```sh
    pi --mode json --no-session --provider <provider> --model <model> --tools <role tools> "<prompt>"
    ```
@@ -165,7 +165,7 @@ For each turn, devshop:
 
 Turns are stateless (`--no-session`). The card, its history, the mail thread and the git log are the agent's memory. That keeps each prompt small enough for local models.
 
-There is no web search in v1. Neither pi nor Unsloth's API has one built in, and agents work from the repo. If an agent needs a doc page, it can fetch a known URL with `curl`.
+The default role tools work from the repo. An agent with Bash can fetch a known documentation URL with `curl`.
 
 ### Agents act on the board through bash
 
@@ -196,12 +196,13 @@ Commits made in a turn are authored as the role (`jr-dev <jr-dev@devshop.local>`
 - [Git 2.38 or newer](https://git-scm.com/docs/git-merge-tree/2.38.0)
 - Node.js 22.19 or newer (for pi, JavaScript projects and Playwright)
 - Python 3
-- pi:
+- Pi with `agent_settled` events in RPC mode for live jobs. [Pi RPC lifecycle](https://docs.pi.dev/latest/rpc#run-lifecycle)
   ```sh
   npm install -g --ignore-scripts @earendil-works/pi-coding-agent
   ```
 - **Unsloth** running locally at `http://127.0.0.1:8888/v1`, with a model that supports tool calling. This is the default, and all you need.
 - Optional: **OpenRouter** (needs an API key), for roles that need a bigger model than your machine can run
+- The Windows desktop client uses the Microsoft Edge WebView2 runtime. The browser client works across platforms. [Go WebView2 bindings](https://github.com/jchv/go-webview2)
 
 ---
 
@@ -217,7 +218,7 @@ Commits made in a turn are authored as the role (`jr-dev <jr-dev@devshop.local>`
     "unsloth": {
       "baseUrl": "http://127.0.0.1:8888/v1",
       "api": "openai-completions",
-      "apiKey": "local",
+      "apiKey": "$UNSLOTH_API_KEY",
       "models": [
         { "id": "lmstudio-community/gemma-4-E4B-it-GGUF" },
         { "id": "unsloth/Qwen4-35B-A3B-GGUF" }
@@ -227,7 +228,7 @@ Commits made in a turn are authored as the role (`jr-dev <jr-dev@devshop.local>`
 }
 ```
 
-The `apiKey` is a placeholder; pi needs one even when the server ignores it. To list the model IDs your server offers, run `curl http://127.0.0.1:8888/v1/models`.
+Use a Studio inference API key when Studio requires authorization. Pi can read it from an environment variable by setting `"apiKey": "$UNSLOTH_API_KEY"` in `models.json`. Use a placeholder for a local compatible server that accepts one. The model IDs come from the server's `/v1/models` endpoint. [Pi model configuration](https://docs.pi.dev/latest/models-configuration)
 
 Three things to watch with local models:
 
@@ -367,7 +368,8 @@ devshop priority DS-012 1         # change a card's priority
 devshop mail send --to sr-dev ... # message a role (or --to team)
 devshop merge DS-012              # merge a PR into main, mark done, remove the worktree
 devshop publish                   # rebuild the board, inbox, and card pages
-devshop serve                     # serve the API and published pages on loopback
+devshop serve                     # serve the interactive workspace and API on loopback
+devshop serve --desktop           # open the desktop window or a browser
 devshop close                     # end the sprint
 ```
 
@@ -375,7 +377,11 @@ The agents use `devshop card`, `devshop review`, `devshop qa` and `devshop mail`
 
 ## Local REST API
 
-From the DevShop project root, run `devshop serve`. Open the published board at `http://127.0.0.1:8080/` and use `http://127.0.0.1:8080/api/v1` for JSON requests. Use `--listen 127.0.0.1:9000` to choose a different port. The server reads and updates the same sprint files as the CLI. JSON action requests use `Content-Type: application/json`. The acting role defaults to `user` and can be set with `X-DevShop-Role`.
+From the DevShop project root, run `devshop serve` and open `http://127.0.0.1:8080/app/`. Drag cards between permitted columns or open a card to move it, change its priority, read its patch, or merge its PR. The inbox supports role and card folders, read receipts, and composing replies. The app refreshes as sprint, card, mail, and PR files change on disk.
+
+`devshop serve --desktop` opens the same workspace in WebView2 on Windows and falls back to a browser where needed. The static site is also available at `http://127.0.0.1:8080/` after publishing.
+
+Use `http://127.0.0.1:8080/api/v1` for JSON requests and `--listen 127.0.0.1:9000` to choose a different port. The server reads and updates the same sprint files as the CLI. JSON action requests use `Content-Type: application/json`. The acting role defaults to `user` and can be set with `X-DevShop-Role`.
 
 ```sh
 curl http://127.0.0.1:8080/api/v1/status
@@ -402,8 +408,49 @@ Paths below are relative to `/api/v1`.
 | `POST /mail` | `{to, body, cc?, subject?, thread?}` with role lists for `to` and `cc` |
 | `POST /plan`, `POST /step`, `POST /publish` | Run the command with an empty request |
 | `POST /run`, `POST /turn`, `POST /doctor` | `{rounds?}`, `{role, card}`, or `{switch?, timeout?}` |
+| `GET /jobs`, `GET /jobs/{id}` | Recent live jobs or one job's state |
+| `POST /jobs` | Start a live job with `{action, role?, card?, rounds?}`. Actions are `turn`, `step`, `run`, and `plan`. |
+| `GET /jobs/{id}/events` | Server-sent events for the job. Reconnect with `Last-Event-ID` to replay retained events. |
+| `POST /jobs/{id}/steer`, `POST /jobs/{id}/stop` | Queue a steering `{message}` for the current Pi turn, or stop the job with an empty request |
+| `GET /scheduler`, `PATCH /scheduler` | Read scheduler state or change `{paused?, interval?}`. Intervals use Go durations such as `30s` or `2m`. |
+| `GET /events` | Server-sent `ready` and `change` notices for edits to sprint files |
 
-Turn and planning requests return after the command finishes. Keep the request open to receive the command output. If it disconnects during a round or planning session, the current Pi turn finishes before the session stops.
+The synchronous command routes return after the command finishes. If a synchronous round or planning request disconnects, the current turn finishes and the command stops. Asynchronous jobs continue when a viewer disconnects. Use the job's Stop control to abort a turn. Steering instructions take effect at a Pi tool or turn boundary. [Pi RPC commands](https://docs.pi.dev/latest/rpc-commands)
+
+The scheduler starts paused with a one-minute interval. Each tick picks one eligible role in turn order. It skips a tick while a job holds the turn lock. Pausing leaves an in-flight turn running. Scheduler settings and live job history last for the server session, and full turn logs stay in the sprint folder.
+
+## Try the tiny Node sprint
+
+[The sample API](examples/tiny-node) uses only Node's built-in modules. Run these commands from the DevShopChatBoard source checkout with a built `devshop` on your PATH.
+
+```sh
+demo=$(mktemp -d)
+mkdir -p "$demo/source" "$demo/shop"
+cp examples/tiny-node/* "$demo/source/"
+git -C "$demo/source" init -b main
+git -C "$demo/source" add .
+git -C "$demo/source" -c user.name=DevShop -c user.email=devshop@devshop.local commit -m "Seed the tiny API"
+cd "$demo/shop"
+devshop init --repo "$demo/source" --prompt 'Create one feature card to add GET /version. Return the version from package.json as JSON, add a Node test, and keep GET /health working.'
+```
+
+Configure a tool-capable local model in `devshop.yaml` and Pi, then run these commands from the new DevShop project root.
+
+```sh
+devshop doctor
+devshop plan
+devshop run --rounds 8
+devshop status
+devshop merge DS-001   # after the card reaches PR
+devshop publish
+devshop close
+```
+
+For a small model, use a single model across roles and allow enough time for the slowest tool call. Planning uses a fixed repo snapshot and validates each response before saving it. If a model returns tool markup or invalid card YAML, run `devshop plan` again to retry the unfinished stage. Developer turns commit changes before requesting review, and QA records the exact checks it runs.
+
+The first pilot used Qwen4 in Unsloth Studio to plan, implement, test, and review the `GET /version` card. Early development turns timed out while inspecting the Windows worktree. A focused brief and longer timeout let the developer finish on retry. An operator verified the agent's commit in QA, merged it, and closed the sprint. Both endpoint tests passed on the merged branch.
+
+A separate QA run used Studio's already-loaded `unsloth/Qwen4-35B-A3B-GGUF` through the live Pi API. Qwen4 ran `node --test`, recorded both endpoint tests passing, and advanced the card to PR. Both tests also passed after the operator merged it.
 
 ---
 
@@ -435,25 +482,27 @@ Turn and planning requests return after the command finishes. Keep the request o
 
 ---
 
-## Proposed code layout
+## Code layout
 
 ```
 cmd/devshop/        # CLI entry point (user and agent commands)
-internal/pi/        # builds prompts, runs pi, saves event logs
-internal/agent/     # roles, briefs, turn loop
+internal/cli/       # commands, workflow, REST API, live jobs and scheduler
+internal/pi/        # Pi JSON and RPC processes and event logs
+internal/agent/     # role briefs and prompt construction
 internal/board/     # card load/save and the status state machine
 internal/mail/      # messages and threads
 internal/sprint/    # sprint lifecycle, plan.md and todo.md
 internal/gitx/      # git CLI wrapper: clone, worktrees, diff, merge checks
 internal/publish/   # HTML rendering
-web/templates/      # board and inbox templates
-roles/              # default role briefs
+internal/client/    # interactive board, inbox and agent controls
+internal/desktop/   # WebView2 and browser launcher
+examples/tiny-node/ # sample API for a first sprint
 ```
 
 ---
 
-## Open questions
+## Operating defaults
 
-- Besides the time limit, should a turn have a budget for tokens or tool calls?
-- Should `devshop run` stop and wait for you at set points, such as after planning or when a card reaches `pr`?
-- Should agents run inside a container to limit what `bash` can touch?
+- `pi.turn_timeout` bounds turn duration. `pi.prompt_max_bytes` bounds the generated context. Set response token limits in Pi's model configuration where the provider supports them.
+- Planning ends before work starts so you can check the cards. Rounds can continue when a card reaches PR. Merging remains a user action.
+- Run agents in worktrees under a trusted account. A worktree isolates Git changes. Use a dedicated account or container when you need operating system isolation for Bash and repository tools.

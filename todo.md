@@ -78,9 +78,11 @@ The build plan, in phases. Each phase ends with something you can run. See [READ
 
 ### Phase 7: First real sprint
 
-- [ ] Run a full sprint against a small sample repo (for example, a tiny Node API)
-- [ ] Tune the role briefs based on what goes wrong
-- [ ] Settle the open questions in the README
+- [x] Run a full sprint against a small sample repo (for example, a tiny Node API)
+  - The `examples/tiny-node` pilot used Qwen4 in Unsloth Studio to plan, implement, and review `GET /version`. Development succeeded after retrying with a focused Windows worktree brief and a longer timeout. An operator verified QA, merged, and closed the sprint. Both endpoint tests passed after merge.
+  - A follow-up QA run used the loaded `unsloth/Qwen4-35B-A3B-GGUF` model through the live API. It ran both endpoint tests and recorded QA approval, which advanced the card to PR.
+- [x] Tune the role briefs based on what goes wrong
+- [x] Settle the open questions in the README
 
 ---
 
@@ -88,11 +90,11 @@ The build plan, in phases. Each phase ends with something you can run. See [READ
 
 - [x] `devshop serve`: a REST API over the same files (sprint, cards, mail, PRs)
 - [x] An endpoint for every CLI action
-- [ ] Simple client: board with drag-and-drop, inbox, patch viewer, compose box
-- [ ] Desktop window using a Go webview library, with the browser as a fallback
-- [ ] Run agents in pi's RPC mode to stream a turn live, and stop or redirect it
-- [ ] Scheduler: a cron-style job wakes the next agent on an interval; pause and resume from the client
-- [ ] Watch the files so hand edits show up in the client right away
+- [x] Simple client: board with drag-and-drop, inbox, patch viewer, compose box
+- [x] Desktop window using a Go webview library, with the browser as a fallback
+- [x] Run agents in pi's RPC mode to stream a turn live, and stop or redirect it
+- [x] Scheduler: a cron-style job wakes the next agent on an interval; pause and resume from the client
+- [x] Watch the files so hand edits show up in the client right away
 
 ## v3: Client/server across machines
 

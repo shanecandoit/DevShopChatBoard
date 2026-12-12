@@ -109,13 +109,17 @@ func TestRoundsFinishCurrentTurnWhenCancelled(t *testing.T) {
 func TestPlanningResumesAndCreatesCardsOnce(t *testing.T) {
 	s := newShop(t)
 	s.ok("", "init", "--repo", s.repo, "--prompt", "Make the README better")
-	failed := false
+	failed, invalidCards := false, false
 	var calls []string
 	s.runPi = func(req pi.Request, _ *os.File) (pi.Summary, error) {
 		role := requestValue(req, "DEVSHOP_ROLE")
 		switch {
 		case strings.Contains(req.Prompt, "draft plan.md"):
 			calls = append(calls, "draft")
+			mustContain(t, "draft prompt", req.Prompt, "Repository snapshot", "# todo api")
+			if len(req.Tools) != 0 || req.SystemPrompt == "" {
+				t.Fatal("planning should use the snapshot and answer directly")
+			}
 			return pi.Summary{FinalText: "# Draft\n\nImprove the README."}, nil
 		case strings.Contains(req.Prompt, "short planning comment"):
 			calls = append(calls, role)
@@ -133,6 +137,10 @@ func TestPlanningResumesAndCreatesCardsOnce(t *testing.T) {
 			return pi.Summary{FinalText: "1. Add setup.\n2. Verify setup."}, nil
 		case strings.Contains(req.Prompt, "one YAML document"):
 			calls = append(calls, "cards")
+			if !invalidCards {
+				invalidCards = true
+				return pi.Summary{FinalText: "Let me inspect the repository.<tool_call>tool/use</tool_call>"}, nil
+			}
 			return pi.Summary{FinalText: `goal: Verified setup steps
 cards:
   - key: setup
@@ -150,8 +158,9 @@ cards:
 		return pi.Summary{}, nil
 	}
 	mustContain(t, "planning failure", s.fails("", "plan"), "model temporarily offline")
+	mustContain(t, "malformed planner output", s.fails("", "plan"), "returned tool markup")
 	mustContain(t, "resumed planning", s.ok("", "plan"), "Planned sprint-001 and published its checklist")
-	want := []string{"draft", "sr-dev", "jr-dev", "jr-dev", "dba", "sec", "qa", "tech-writer", "marketer", "revise", "breakdown", "cards"}
+	want := []string{"draft", "sr-dev", "jr-dev", "jr-dev", "dba", "sec", "qa", "tech-writer", "marketer", "revise", "breakdown", "cards", "cards"}
 	if !slices.Equal(calls, want) {
 		t.Fatalf("planning calls = %v, want %v", calls, want)
 	}

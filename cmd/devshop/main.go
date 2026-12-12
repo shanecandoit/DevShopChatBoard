@@ -9,9 +9,17 @@ import (
 	"os/signal"
 
 	"DevShopChatBoard/internal/cli"
+	"DevShopChatBoard/internal/desktop"
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == desktop.ChildCommand {
+		if err := desktop.RunWindow(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, "devshop:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	dir, err := os.Getwd()
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "devshop:", err)

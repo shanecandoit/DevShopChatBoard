@@ -52,7 +52,7 @@ Sprint:
   step                                        run one round
   run [--rounds N]                            run rounds while the team has work
   publish                                     build the sprint's HTML board and inbox
-  serve [--listen HOST:PORT]                  serve the local REST API and board
+  serve [--listen HOST:PORT] [--desktop]      serve the API and open the desktop client on request
 
 Cards:
   card add "<title>" [flags]                  add a card (devshop card add -h lists flags)

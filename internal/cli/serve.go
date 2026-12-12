@@ -11,12 +11,14 @@ import (
 	"time"
 
 	"DevShopChatBoard/internal/config"
+	"DevShopChatBoard/internal/desktop"
 )
 
 func cmdServe(env Env, args []string) error {
-	const synopsis = "serve [--listen HOST:PORT]"
+	const synopsis = "serve [--listen HOST:PORT] [--desktop]"
 	fs := newFlags(env, "serve", synopsis)
 	addr := fs.String("listen", "127.0.0.1:8080", "local address for the REST API and published board")
+	window := fs.Bool("desktop", false, "open the interactive workspace in a desktop window or browser")
 	pos, err := parse(fs, args)
 	if err != nil {
 		return err
@@ -47,24 +49,53 @@ func cmdServe(env Env, args []string) error {
 		return errors.New("the listen address resolved outside loopback")
 	}
 	env.Dir = root
+	ctx, cancel := context.WithCancel(env.Context)
+	defer cancel()
+	env.Context = ctx
+	local := newLocalAPI(env)
 	server := &http.Server{
-		Handler:           newAPI(env),
+		Handler:           local.handler(),
 		ReadHeaderTimeout: 5 * time.Second,
 		IdleTimeout:       60 * time.Second,
 	}
 	done := make(chan error, 1)
 	go func() { done <- server.Serve(listener) }()
-	fmt.Fprintf(env.Stdout, "Serving http://%s/ (API at /api/v1)\n", listener.Addr())
-	select {
-	case err := <-done:
-		return err
-	case <-env.Context.Done():
-		// Active requests observe the same cancellation between turns.
-		err := server.Shutdown(context.Background())
-		if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
-			err = errors.Join(err, serveErr)
+	address := "http://" + listener.Addr().String() + "/app/"
+	fmt.Fprintf(env.Stdout, "Serving %s (API at /api/v1)\n", address)
+	var closed <-chan bool
+	if *window {
+		result := make(chan bool, 1)
+		closed = result
+		go func() {
+			err := desktop.Native(ctx, address)
+			if err != nil && ctx.Err() == nil {
+				fmt.Fprintln(env.Stderr, "Opening the workspace in your browser.")
+				if browserErr := desktop.Browse(address); browserErr != nil {
+					fmt.Fprintf(env.Stderr, "Open %s in a browser (%v)\n", address, browserErr)
+				}
+			}
+			result <- err == nil
+		}()
+	}
+	for {
+		select {
+		case err := <-done:
+			cancel()
+			local.jobs.wait()
+			return err
+		case nativeClosed := <-closed:
+			if nativeClosed {
+				cancel()
+			}
+			closed = nil
+		case <-ctx.Done():
+			err := server.Shutdown(context.Background())
+			local.jobs.wait()
+			if serveErr := <-done; !errors.Is(serveErr, http.ErrServerClosed) {
+				err = errors.Join(err, serveErr)
+			}
+			return err
 		}
-		return err
 	}
 }
 

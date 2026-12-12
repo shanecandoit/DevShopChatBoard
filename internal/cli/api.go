@@ -14,6 +14,7 @@ import (
 	"strings"
 
 	"DevShopChatBoard/internal/board"
+	"DevShopChatBoard/internal/client"
 	"DevShopChatBoard/internal/config"
 	"DevShopChatBoard/internal/mail"
 	"DevShopChatBoard/internal/sprint"
@@ -21,13 +22,26 @@ import (
 
 const apiPrefix = "/api/v1"
 
-type api struct{ env Env }
+type api struct {
+	env       Env
+	jobs      *jobManager
+	scheduler *scheduler
+}
 
 func newAPI(env Env) http.Handler {
+	return newLocalAPI(env).handler()
+}
+
+func newLocalAPI(env Env) *api {
 	if env.Context == nil {
 		env.Context = context.Background()
 	}
-	a := api{env}
+	a := &api{env: env, jobs: &jobManager{jobs: make(map[string]*job)}}
+	a.scheduler = newScheduler(a)
+	return a
+}
+
+func (a api) handler() http.Handler {
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET "+apiPrefix, a.info)
 	mux.HandleFunc("GET "+apiPrefix+"/{$}", a.info)
@@ -48,6 +62,8 @@ func newAPI(env Env) http.Handler {
 	mux.HandleFunc("GET "+apiPrefix+"/prs/{id}", a.pr)
 	mux.HandleFunc("GET "+apiPrefix+"/prs/{id}/patch", a.prPatch)
 	a.registerActions(mux)
+	a.registerLive(mux)
+	mux.Handle("GET /app/", http.StripPrefix("/app/", http.HandlerFunc(client.ServeHTTP)))
 	mux.HandleFunc("GET /", a.site)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
@@ -203,15 +219,23 @@ func (a api) status(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		counts := map[board.Status]int{}
+		moves := map[board.Status][]board.Status{}
 		for _, col := range board.Columns {
 			counts[col] = 0
+			for _, next := range col.Next() {
+				switch next {
+				case board.QA, board.PR, board.Done, board.Split:
+				default:
+					moves[col] = append(moves[col], next)
+				}
+			}
 		}
 		for _, c := range cards {
 			counts[c.Status]++
 		}
 		unread, err := p.unreadCount()
 		sortCards(cards)
-		return map[string]any{"sprint": p.sprint, "columns": board.Columns, "counts": counts, "unread": unread, "cards": cards}, err
+		return map[string]any{"sprint": p.sprint, "columns": board.Columns, "counts": counts, "moves": moves, "unread": unread, "cards": cards}, err
 	})
 }
 
