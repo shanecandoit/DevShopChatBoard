@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>DevShop User Guide</title>
+  <style>
+    :root {
+      --ink: #192a23;
+      --muted: #4d6155;
+      --green: #225d45;
+      --dark: #173129;
+      --paper: #fff;
+      --ground: #f5f7f3;
+      --soft: #e9f2eb;
+      --line: #d9e4db;
+      --mono: ui-monospace, Consolas, monospace;
+      font: 16px/1.6 "Segoe UI", system-ui, sans-serif;
+      color: var(--ink);
+      background: var(--ground);
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 1.5rem; }
+    body { margin: 0; }
+    a { color: var(--green); text-underline-offset: .2em; }
+    a:focus-visible, summary:focus-visible, [tabindex]:focus-visible {
+      outline: 2px solid #377c58;
+      outline-offset: 3px;
+    }
+    .skip { position: absolute; z-index: 1; top: .8rem; left: .8rem; background: var(--paper); padding: .5rem; }
+    .skip:not(:focus) { clip-path: inset(50%); }
+    .wrap { width: min(100% - 2 * clamp(1.15rem, 5vw, 4rem), 72rem); margin-inline: auto; }
+    .masthead { color: #f3faf5; background: var(--dark); }
+    .mast-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: .7rem;
+      padding-block: 1rem;
+      border-bottom: 1px solid #ffffff36;
+    }
+    .brand { color: #fff; text-decoration: none; font-size: 1.15rem; font-weight: 750; letter-spacing: -.04em; }
+    .brand span { color: #a9d7ba; }
+    .open {
+      padding: .25rem .65rem;
+      border: 1px solid #aec8b8;
+      border-radius: .35rem;
+      color: #f3faf5;
+      text-decoration: none;
+      font-size: .85rem;
+    }
+    .open:hover { background: #ffffff18; }
+    .masthead a:focus-visible { outline-color: #bfe0bd; }
+    .intro { padding-block: clamp(1.7rem, 5vw, 3.35rem); }
+    h1, h2, h3 { margin: 0; line-height: 1.2; }
+    h1 { font-size: clamp(2rem, 6vw, 3.8rem); letter-spacing: -.055em; overflow-wrap: anywhere; }
+    h2 { font-size: clamp(1.45rem, 3.5vw, 2rem); letter-spacing: -.035em; }
+    h3 { font-size: 1.1rem; }
+    .intro p { margin: .7rem 0 0; max-width: 65ch; color: #c8ded0; font-size: 1.06rem; }
+    .layout {
+      display: grid;
+      grid-template-columns: minmax(10rem, 13rem) minmax(0, 1fr);
+      gap: clamp(1.75rem, 5vw, 4rem);
+      padding-block: clamp(1.4rem, 4vw, 2.75rem) 3rem;
+    }
+    .contents { align-self: start; position: sticky; top: 1.5rem; border-left: 2px solid var(--line); padding-left: 1rem; }
+    .contents h2 { margin-bottom: .45rem; font-size: .9rem; letter-spacing: 0; }
+    .contents ul { padding: 0; margin: 0; list-style: none; }
+    .contents a { display: inline-block; padding-block: .2rem; font-size: .91rem; }
+    main { min-width: 0; }
+    main > section + section { margin-top: 2rem; padding-top: 1.8rem; border-top: 1px solid var(--line); }
+    p, ol, ul { margin: .75rem 0; }
+    p, li, dd { max-width: 76ch; }
+    li + li { margin-top: .38rem; }
+    ol, ul { padding-left: 1.5rem; }
+    .contents li + li { margin-top: 0; }
+    .muted { color: var(--muted); }
+    code, pre { font-family: var(--mono); }
+    code { overflow-wrap: anywhere; font-size: .9em; }
+    :not(pre) > code { border-radius: .2rem; background: var(--soft); padding: .04rem .24rem; }
+    pre {
+      max-width: 100%;
+      margin: .65rem 0 1rem;
+      overflow: auto;
+      padding: .85rem 1rem;
+      border-radius: .45rem;
+      background: #203930;
+      color: #f5fcf6;
+      font-size: .84rem;
+      line-height: 1.55;
+      tab-size: 2;
+    }
+    pre code { font-size: 1em; overflow-wrap: normal; }
+    .panel, details {
+      margin-top: .9rem;
+      padding: 1rem;
+      border: 1px solid var(--line);
+      border-radius: .5rem;
+      background: var(--paper);
+    }
+    .panel p:last-child, details p:last-child { margin-bottom: 0; }
+    .panel h3 + p, .panel h3 + ul { margin-top: .4rem; }
+    .panel.tinted { border-left: .26rem solid #589475; background: var(--soft); }
+    .panel.tinted :not(pre) > code { background: var(--paper); }
+    summary { cursor: pointer; font-weight: 650; }
+    .workflow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: .45rem .55rem;
+      padding: 0;
+      list-style: none;
+    }
+    .workflow li { display: flex; align-items: center; gap: .55rem; margin: 0; }
+    .workflow li span { padding: .24rem .55rem; border: 1px solid var(--line); border-radius: .35rem; background: var(--paper); }
+    .workflow li b { color: var(--muted); }
+    .column-pairs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .85rem; }
+    .table-region { overflow: auto; max-width: 100%; border: 1px solid var(--line); border-radius: .45rem; }
+    table { width: 100%; min-width: 26rem; border-collapse: collapse; background: var(--paper); }
+    th, td { padding: .55rem .7rem; text-align: left; vertical-align: top; }
+    thead th { background: var(--soft); font-size: .88rem; }
+    tbody tr + tr { border-top: 1px solid var(--line); }
+    td:first-child { width: 44%; }
+    dt { margin-top: .85rem; }
+    dd { margin: .2rem 0 0; }
+    footer { padding-top: 1.1rem; margin-top: 2rem; border-top: 1px solid var(--line); color: var(--muted); font-size: .9rem; }
+    @media (max-width: 780px) {
+      .layout { display: block; }
+      .contents { position: static; margin-bottom: 1.5rem; }
+      .contents ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 1rem; }
+    }
+    @media (max-width: 550px) {
+      .column-pairs { grid-template-columns: minmax(0, 1fr); gap: 0; }
+      .contents ul { column-gap: .65rem; }
+      .workflow { font-size: .9rem; }
+      ol, ul { padding-left: 1.25rem; }
+      table { min-width: 0; table-layout: fixed; }
+      th, td { padding: .45rem .5rem; }
+    }
+    @media print {
+      body, .masthead { background: white; color: black; }
+      .masthead p, .brand, .brand span { color: black; }
+      .layout { display: block; }
+      .contents, .open, .skip { display: none; }
+      pre { background: #f4f4f4; color: black; white-space: pre-wrap; }
+      .panel, pre, table { break-inside: avoid; }
+    }
+  </style>
+</head>
+<body id="top">
+  <a class="skip" href="#main">Skip to guide</a>
+  <header class="masthead">
+    <div class="wrap">
+      <div class="mast-nav">
+        <a class="brand" href="#top">Dev<span>Shop</span></a>
+        <a class="open" href="http://127.0.0.1:8080/app/">Open workspace <span aria-hidden="true">↗</span></a>
+      </div>
+      <div class="intro">
+        <h1>DevShop user guide</h1>
+        <p>Start a sprint, run agents, and review their changes in the desktop workspace.</p>
+      </div>
+    </div>
+  </header>
+
+  <div class="wrap layout">
+    <nav class="contents" aria-label="On this page">
+      <h2>On this page</h2>
+      <ul>
+        <li><a href="#start">Open the workspace</a></li>
+        <li><a href="#board">Plan and work cards</a></li>
+        <li><a href="#agents">Run and steer agents</a></li>
+        <li><a href="#inbox">Use the inbox</a></li>
+        <li><a href="#merge">Merge and close</a></li>
+        <li><a href="#cli">CLI essentials</a></li>
+        <li><a href="#help">Troubleshooting</a></li>
+        <li><a href="#next">What’s next</a></li>
+      </ul>
+    </nav>
+
+    <main id="main">
+      <section id="start" aria-labelledby="start-title">
+        <h2 id="start-title">Open the workspace</h2>
+        <ol>
+          <li>
+            <strong>Build DevShop.</strong> Run this from the source checkout in Git Bash. Put the resulting
+            executable on your <code>PATH</code> or launch it by absolute path. On macOS or Linux, name the binary
+            <code>devshop</code>.
+            <pre tabindex="0" aria-label="Build DevShop"><code>go build -o devshop.exe ./cmd/devshop</code></pre>
+          </li>
+          <li>
+            <strong>Choose a project folder.</strong> Open a terminal in the folder where you want DevShop to keep
+            <code>devshop.yaml</code>, <code>sprints/</code>, and <code>workspace/</code>. Run the desktop launcher
+            from that folder.
+            <pre tabindex="0" aria-label="Launch the desktop workspace"><code>devshop serve --desktop</code></pre>
+            On Windows this opens a WebView2 window. If WebView2 is unavailable, DevShop opens a browser.
+            For a browser session, run <code>devshop serve</code> and open the
+            <a href="http://127.0.0.1:8080/app/">workspace at 127.0.0.1:8080/app/</a>.
+          </li>
+          <li>
+            <strong>Start a sprint.</strong> In <strong>Start a sprint</strong>, enter a local Git repo path or URL
+            and describe the result you want. Click <strong>Start sprint</strong>. An existing active sprint opens directly.
+          </li>
+        </ol>
+        <div class="panel tinted">
+          <h3>Try one small card</h3>
+          <p>Copy the <a href="examples/tiny-node/README.md">tiny Node sample</a> into its own Git repository
+            and commit it first. Ask for a <code>GET /version</code> route that returns the package version as JSON, preserves
+            <code>GET /health</code>, and adds a test.</p>
+        </div>
+        <details>
+          <summary>Set up the loaded Qwen4 model before running agents</summary>
+          <p>Add <code>unsloth/Qwen4-35B-A3B-GGUF</code> to the <code>unsloth</code> provider in
+            <code>~/.pi/agent/models.json</code>. Use your Studio model server URL and an inference key if required.
+            See the <a href="README.md">README model setup</a> for the Pi configuration example.</p>
+          <p>In the project’s <code>devshop.yaml</code>, set the existing <code>pi.provider</code> and
+            <code>pi.model</code> fields to these values.</p>
+          <pre tabindex="0" aria-label="Qwen4 project configuration"><code>pi:
+  provider: unsloth
+  model: unsloth/Qwen4-35B-A3B-GGUF</code></pre>
+          <p>Role-specific model and provider settings take precedence. Align those settings with Qwen4 if you
+            want a single model across the team. Run <code>devshop doctor</code> from the DevShop project folder
+            to verify model tool calls before planning.</p>
+        </details>
+      </section>
+
+      <section id="board" aria-labelledby="board-title">
+        <h2 id="board-title">Plan and work cards</h2>
+        <p>On <strong>Board</strong>, click <strong>Plan sprint</strong> to draft the plan and create cards.
+          When the job finishes, check the cards before starting work. For a task you already know, use
+          <strong>New card</strong> to enter a title, assignee, priority, and description.</p>
+        <ol class="workflow" aria-label="Standard card progression">
+          <li><span>Backlog</span><b aria-hidden="true">→</b></li>
+          <li><span>To do</span><b aria-hidden="true">→</b></li>
+          <li><span>In progress</span><b aria-hidden="true">→</b></li>
+          <li><span>Review</span><b aria-hidden="true">→</b></li>
+          <li><span>QA</span><b aria-hidden="true">→</b></li>
+          <li><span>PR</span><b aria-hidden="true">→</b></li>
+          <li><span>Done</span></li>
+        </ol>
+        <ul>
+          <li>Drag a card to an allowed column or open it and use <strong>Move to</strong>. Starting work
+            creates a Git branch and a worktree under <code>workspace/cards/&lt;ID&gt;/</code>.</li>
+          <li>Open a card to set <strong>Priority</strong>, view its details and history, or expand
+            <strong>Patch</strong>. P1 is the highest priority. Use <strong>Card mail</strong> to see the conversation.</li>
+          <li>Assigned reviewers must approve the change before QA. A QA pass creates a PR when the branch
+            merges cleanly. Review or QA failures can send the card back to development or leave it blocked.</li>
+        </ul>
+      </section>
+
+      <section id="agents" aria-labelledby="agents-title">
+        <h2 id="agents-title">Run and steer agents</h2>
+        <div class="column-pairs">
+          <div class="panel">
+            <h3>One round or one card</h3>
+            <p>Click <strong>Run one round</strong> to give each role in <code>rules.turn_order</code> one turn. A role handles
+              its oldest unread message first, then picks its highest-priority eligible card on a later turn.</p>
+            <p>To work on a specific card, open it, select an eligible <strong>Agent</strong>, and click
+              <strong>Run turn</strong>. This is available for development, review, and QA.</p>
+          </div>
+          <div class="panel">
+            <h3>Automatic turns</h3>
+            <p>In <strong>Scheduler</strong>, set an interval such as <code>2m</code> and click
+              <strong>Resume</strong>. Each tick picks one eligible role. If another turn is running,
+              the scheduler waits for the next tick.</p>
+            <p><strong>Pause</strong> cancels future ticks and lets the active turn finish. The scheduler
+              starts paused when you launch a new server.</p>
+          </div>
+        </div>
+        <p>Scroll to <strong>Agent activity</strong> to see live output and tool activity. Use the job
+          selector to revisit recent jobs. To guide a running agent, enter an instruction and click
+          <strong>Redirect</strong>. Pi applies the instruction after the current tool calls finish.
+          <strong>Stop</strong> aborts the active turn and ends its job.</p>
+        <p>Full logs are saved in <code>sprints/&lt;sprint-id&gt;/logs/</code>. An interrupted plan can
+          resume with <strong>Plan sprint</strong> or <code>devshop plan</code>. The workspace refreshes
+          when sprint, card, mail, or PR files change on disk.</p>
+      </section>
+
+      <section id="inbox" aria-labelledby="inbox-title">
+        <h2 id="inbox-title">Use the inbox</h2>
+        <ol>
+          <li>Open <strong>Inbox</strong>. Pick <strong>All mail</strong>, a folder <strong>By role</strong>,
+            or a conversation <strong>By card</strong>.</li>
+          <li>Select a message to read it. In a role’s inbox, addressed messages are marked read for that role.</li>
+          <li>Click <strong>Reply</strong> or <strong>Compose</strong>. Choose a sender, enter recipient
+            roles separated by commas, and select a card if the message belongs to its thread.
+            Enter <code>team</code> to broadcast.</li>
+        </ol>
+        <p>Review and QA results arrive on the card’s thread. Use it to answer questions or send a
+          clarification that the assignee can read on their next turn.</p>
+      </section>
+
+      <section id="merge" aria-labelledby="merge-title">
+        <h2 id="merge-title">Merge and close</h2>
+        <ol>
+          <li>Open the card in <strong>PR</strong>. Read the review and QA messages, expand
+            <strong>Patch</strong>, and check the change.</li>
+          <li>Click <strong>Merge PR</strong> and confirm. DevShop merges into the configured base branch
+            and moves the card to <strong>Done</strong>. It removes a clean worktree. A worktree with
+            local changes stays available for cleanup.</li>
+          <li>From the DevShop project folder, run <code>devshop close</code> to close the sprint when
+            the work is done. Close the WebView window to exit the desktop server session. In browser
+            mode, stop the server with Ctrl+C in its terminal.</li>
+        </ol>
+      </section>
+
+      <section id="cli" aria-labelledby="cli-title">
+        <h2 id="cli-title">CLI essentials</h2>
+        <p>Run these commands from the DevShop project folder. Replace example IDs with your card ID.</p>
+        <div class="table-region" tabindex="0" role="region" aria-label="CLI reference">
+          <table>
+            <thead><tr><th scope="col">Command</th><th scope="col">When to use it</th></tr></thead>
+            <tbody>
+              <tr><td><code>devshop doctor</code></td><td>Check Git, Node, Python, Pi, and configured model tool calls.</td></tr>
+              <tr><td><code>devshop status</code></td><td>See the sprint board summary and reconcile manual merges.</td></tr>
+              <tr><td><code>devshop run --rounds 3</code></td><td>Run up to three rounds from the terminal. Ctrl+C lets the current turn finish.</td></tr>
+              <tr><td><code>devshop card diff DS-001</code></td><td>Inspect the committed branch diff.</td></tr>
+              <tr><td><code>devshop merge DS-001</code></td><td>Merge a ready PR from the terminal.</td></tr>
+              <tr><td><code>devshop publish</code></td><td>Build the static board, inbox, and card pages under <code>sprints/&lt;sprint-id&gt;/site/</code>.</td></tr>
+              <tr><td><code>devshop close</code></td><td>Close the sprint after resolving its open cards.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="help" aria-labelledby="help-title">
+        <h2 id="help-title">Troubleshooting</h2>
+        <dl>
+          <dt><strong>The browser shows a missing or static page.</strong></dt>
+          <dd>Keep the DevShop server running and use the workspace URL it prints. The interactive interface lives under <code>/app/</code>.</dd>
+          <dt><strong>An agent reports a model error.</strong></dt>
+          <dd>Run <code>devshop doctor</code>. Check the configured model ID, Studio’s loaded model, and Pi’s provider credentials.</dd>
+          <dt><strong>A round says there’s no work.</strong></dt>
+          <dd>Check for unassigned cards, cards waiting on prerequisites, and PRs waiting for your merge. Inspect the agent output if a turn timed out.</dd>
+        </dl>
+      </section>
+
+      <section id="next" aria-labelledby="next-title">
+        <h2 id="next-title">What’s next</h2>
+        <ol>
+          <li><strong>Finish the WebView sprint controls.</strong> Add a plan and checklist viewer, a model check,
+            and a <strong>Close sprint</strong> action. The existing API already exposes their underlying operations.</li>
+          <li><strong>Start the v3 remote-worker pilot.</strong> Connect one authenticated worker, register its capabilities,
+            and give it expiring card leases so work returns to the board if it disconnects. Then add shared Git branches
+            and multiple users.</li>
+        </ol>
+        <p>Gemma–Qwen4 swap timing is also open. It becomes relevant when you configure both models for one team.
+          See the <a href="todo.md">project roadmap</a>.</p>
+      </section>
+
+      <footer><a href="#top">Back to top</a> · <a href="README.md">Project README</a></footer>
+    </main>
+  </div>
+</body>
+</html>
