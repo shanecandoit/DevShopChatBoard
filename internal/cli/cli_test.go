@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bytes"
+	"context"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,13 +10,16 @@ import (
 	"testing"
 
 	"DevShopChatBoard/internal/gitx"
+	"DevShopChatBoard/internal/pi"
 )
 
 // shop is a devshop project in a temp folder, with a local repo to work on.
 type shop struct {
-	t    *testing.T
-	root string
-	repo string
+	t     *testing.T
+	root  string
+	repo  string
+	ctx   context.Context
+	runPi func(pi.Request, *os.File) (pi.Summary, error)
 }
 
 func newShop(t *testing.T) *shop {
@@ -52,10 +56,12 @@ func (s *shop) run(dir, role, stdin string, args ...string) result {
 	s.t.Helper()
 	var out, errOut bytes.Buffer
 	env := Env{
-		Stdout: &out,
-		Stderr: &errOut,
-		Stdin:  strings.NewReader(stdin),
-		Dir:    filepath.Join(s.root, dir),
+		Context: s.ctx,
+		runPi:   s.runPi,
+		Stdout:  &out,
+		Stderr:  &errOut,
+		Stdin:   strings.NewReader(stdin),
+		Dir:     filepath.Join(s.root, dir),
 		Getenv: func(k string) string {
 			if k == "DEVSHOP_ROLE" {
 				return role

@@ -30,17 +30,9 @@ func cmdStatus(p *project, args []string) error {
 		}
 		return err
 	}
-	cards, err := p.cards.List()
+	cards, err := p.loadBoard()
 	if err != nil {
 		return err
-	}
-	if err := p.syncWorkflow(cards...); err != nil {
-		return err
-	}
-	for _, c := range cards {
-		if err := p.reconcileMerge(c); err != nil {
-			return err
-		}
 	}
 
 	s := p.sprint
@@ -90,6 +82,22 @@ func cmdStatus(p *project, args []string) error {
 	return nil
 }
 
+func (p *project) loadBoard() ([]*board.Card, error) {
+	cards, err := p.cards.List()
+	if err != nil {
+		return nil, err
+	}
+	if err := p.syncWorkflow(cards...); err != nil {
+		return nil, err
+	}
+	for _, c := range cards {
+		if err := p.reconcileMerge(c); err != nil {
+			return nil, err
+		}
+	}
+	return cards, nil
+}
+
 // cmdClose ends the active sprint.
 func cmdClose(p *project, args []string) error {
 	fs := newFlags(p.env, "close", "close [--force]")
@@ -102,7 +110,7 @@ func cmdClose(p *project, args []string) error {
 		return err
 	}
 	if p.role != config.User {
-		return errors.New("only the user can close a sprint")
+		return permissionError{"only the user can close a sprint"}
 	}
 	if err := p.needSprint(); err != nil {
 		return err

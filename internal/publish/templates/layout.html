@@ -1,0 +1,23 @@
+{{define "head"}}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} · DevShop</title>
+  <link rel="stylesheet" href="{{.Prefix}}style.css">
+  {{if eq .Section "inbox"}}<script src="inbox.js" defer></script>{{end}}
+</head>
+<body>
+<header class="topbar">
+  <a class="brand" href="{{.Prefix}}index.html">Dev<span>Shop</span></a>
+  <nav aria-label="Sprint navigation">
+    <a href="{{.Prefix}}index.html"{{if eq .Section "board"}} aria-current="page"{{end}}>Board</a>
+    <a href="{{.Prefix}}inbox.html"{{if eq .Section "inbox"}} aria-current="page"{{end}}>Inbox</a>
+  </nav>
+  <span class="sprint-id">{{.Sprint.ID}}</span>
+</header>
+{{end}}
+{{define "end"}}
+</body>
+</html>
+{{end}}

@@ -1,0 +1,52 @@
+{{define "card"}}{{template "head" .}}
+<main class="card-main">
+  <a class="back" href="../index.html">← Sprint board</a>
+  <header class="page-title">
+    <div>
+      <p class="card-id">{{.Card.ID}} · {{.Card.Type}}</p>
+      <h1>{{.Card.Title}}</h1>
+    </div>
+    <span class="status-tag status-{{.Card.Status}}"><span class="status-dot"></span>{{status .Card.Status}}</span>
+  </header>
+  <section class="card-info panel" aria-label="Card details">
+    <dl>
+      <div><dt>Assignee</dt><dd>{{if .Card.Assignee}}{{.Card.Assignee}}{{else}}Unassigned{{end}}</dd></div>
+      <div><dt>Priority</dt><dd>P{{.Card.Priority}}</dd></div>
+      <div><dt>Review failures</dt><dd>{{.Card.ReviewFailures}}</dd></div>
+      {{if .Card.Reviewers}}<div><dt>Reviewers</dt><dd>{{join .Card.Reviewers ", "}}</dd></div>{{end}}
+      {{if .Card.Branch}}<div><dt>Branch</dt><dd><code>{{.Card.Branch}}</code></dd></div>{{end}}
+      {{if .Card.DependsOn}}<div><dt>Prerequisites</dt><dd>{{join .Card.DependsOn ", "}}</dd></div>{{end}}
+      {{if .Card.Parent}}<div><dt>Parent</dt><dd><a href="{{.Card.Parent}}.html">{{.Card.Parent}}</a></dd></div>{{end}}
+    </dl>
+    {{if .Card.Labels}}<ul class="labels" aria-label="Labels">{{range .Card.Labels}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{with .Card.Description}}<p class="message-body">{{.}}</p>{{end}}
+    {{with .Card.Acceptance}}<h2>Acceptance criteria</h2><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+    {{with .Card.Tests}}<h2>Checks</h2><ul>{{range .}}<li>{{.}}</li>{{end}}</ul>{{end}}
+  </section>
+  <div class="card-secondary">
+    <section class="panel">
+      <h2>History</h2>
+      <ol class="timeline">{{range .Card.History}}
+        <li><time>{{date .At}}</time><strong>{{.By}} · {{event .Event}}</strong>{{if .To}} <span>{{.From}} → {{.To}}</span>{{end}}
+          {{if .Note}}<p>{{.Note}}</p>{{end}}
+        </li>
+      {{else}}<li>No history.</li>{{end}}</ol>
+    </section>
+    <section class="panel">
+      <h2><a href="../inbox.html?thread={{.Card.ID}}">Mail thread <span aria-hidden="true">↗</span></a></h2>
+      {{range .Thread}}
+      <details class="thread-message">
+        <summary>{{.Subject}} <span class="muted">{{.From}} · {{date .At}}</span></summary>
+        <p class="message-body">{{.Body}}</p>
+      </details>
+      {{else}}<p class="empty">No messages on this card.</p>{{end}}
+    </section>
+  </div>
+  <section class="patch-panel panel">
+    <h2>Patch</h2>
+    {{if .Patch}}<pre class="patch" tabindex="0" aria-label="Git patch"><code>{{range .Patch}}<span class="{{.Type}}">{{.Text}}</span>{{end}}</code></pre>
+    {{if .Trimmed}}<p class="muted">The preview shows the first 192 KB. Use <code>devshop card diff {{.Card.ID}}</code> from the project root for the branch diff.</p>{{end}}
+    {{else}}<p class="empty">No committed changes to display.</p>{{end}}
+  </section>
+</main>
+{{template "end" .}}{{end}}

@@ -32,12 +32,12 @@ func (p *project) allowMove(c *board.Card, to board.Status, force bool) error {
 		return nil
 	}
 	if to == board.Backlog || c.Status == board.Backlog {
-		return errors.New("only the user can move a card into or out of the backlog")
+		return permissionError{"only the user can move a card into or out of the backlog"}
 	}
 	if c.Assignee == p.role || (c.Assignee == "" && to == board.InProgress && c.Status == board.Todo) {
 		return nil
 	}
-	return fmt.Errorf("only the card's assignee or the user can move %s", c.ID)
+	return permissionError{fmt.Sprintf("only the card's assignee or the user can move %s", c.ID)}
 }
 
 func (p *project) checkDependencies(c *board.Card) error {
@@ -47,7 +47,7 @@ func (p *project) checkDependencies(c *board.Card) error {
 			return err
 		}
 		if parent.Status != board.Split {
-			return fmt.Errorf("%s cannot start until its parent %s is split", c.ID, parent.ID)
+			return waitingDependency{fmt.Sprintf("%s cannot start until its parent %s is split", c.ID, parent.ID)}
 		}
 	}
 	for _, id := range c.DependsOn {
@@ -60,11 +60,15 @@ func (p *project) checkDependencies(c *board.Card) error {
 			return err
 		}
 		if !done {
-			return fmt.Errorf("%s cannot start until %s is done (currently %s)", c.ID, dep.ID, dep.Status)
+			return waitingDependency{fmt.Sprintf("%s cannot start until %s is done (currently %s)", c.ID, dep.ID, dep.Status)}
 		}
 	}
 	return nil
 }
+
+type waitingDependency struct{ message string }
+
+func (e waitingDependency) Error() string { return e.message }
 
 // A split prerequisite is complete when all of its replacement cards are
 // done. The original dependency remains visible on the card.
@@ -189,7 +193,7 @@ func cmdReview(p *project, args []string) error {
 		return err
 	}
 	if !slices.Contains(c.Reviewers, p.role) || c.Assignee == p.role || p.role == config.User {
-		return fmt.Errorf("only an assigned reviewer can review %s", c.ID)
+		return permissionError{fmt.Sprintf("only an assigned reviewer can review %s", c.ID)}
 	}
 	if err := p.syncWorkflow(c); err != nil {
 		return err
@@ -255,7 +259,7 @@ func cmdQA(p *project, args []string) error {
 		return usagef("usage: devshop %s", synopsis)
 	}
 	if p.role != "qa" {
-		return errors.New("only the qa role can record a QA result")
+		return permissionError{"only the qa role can record a QA result"}
 	}
 	if err := p.needSprint(); err != nil {
 		return err
@@ -319,7 +323,7 @@ func cardSplit(p *project, args []string) error {
 		return usagef("usage: devshop %s", synopsis)
 	}
 	if p.role != config.User && p.role != "cto" && p.role != "sr-dev" {
-		return errors.New("only cto, sr-dev or the user can split a card")
+		return permissionError{"only cto, sr-dev or the user can split a card"}
 	}
 	parent, err := p.cards.Get(pos[0])
 	if err != nil {

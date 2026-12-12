@@ -63,18 +63,18 @@ The build plan, in phases. Each phase ends with something you can run. See [READ
 
 ### Phase 5: Turn loop and planning
 
-- [ ] Work picker: for each role, unread mail first, then the highest-priority card it owns or must review
-- [ ] `devshop step` (one round) and `devshop run --rounds N`; stop when nobody has work
-- [ ] `devshop plan`: `cto` drafts `plan.md`, the team comments by mail, `cto` revises, `cto` and `sr-dev` write `todo.md`, `sr-dev` turns it into cards
-- [ ] Rebuild `todo.md` from the cards after every round
-- [ ] Ctrl+C stops cleanly after the current turn
+- [x] Work picker: for each role, unread mail first, then the highest-priority card it owns or must review
+- [x] `devshop step` (one round) and `devshop run --rounds N`; stop when nobody has work
+- [x] `devshop plan`: `cto` drafts `plan.md`, the team comments by mail, `cto` revises, `cto` and `sr-dev` write `todo.md`, `sr-dev` turns it into cards
+- [x] Rebuild `todo.md` from the cards after every round
+- [x] Ctrl+C stops cleanly after the current turn
 
 ### Phase 6: Publish HTML
 
-- [ ] Board page: columns, cards with priority, assignee, labels and review failures
-- [ ] Inbox page: folders by role and by card, a message list, a reading pane
-- [ ] Card page: history, mail thread, and a patch viewer
-- [ ] `devshop publish`, and publish automatically after each round
+- [x] Board page: columns, cards with priority, assignee, labels and review failures
+- [x] Inbox page: folders by role and by card, a message list, a reading pane
+- [x] Card page: history, mail thread, and a patch viewer
+- [x] `devshop publish`, and publish automatically after each round
 
 ### Phase 7: First real sprint
 
@@ -86,8 +86,8 @@ The build plan, in phases. Each phase ends with something you can run. See [READ
 
 ## v2: REST API + client
 
-- [ ] `devshop serve`: a REST API over the same files (sprint, cards, mail, PRs)
-- [ ] An endpoint for every CLI action
+- [x] `devshop serve`: a REST API over the same files (sprint, cards, mail, PRs)
+- [x] An endpoint for every CLI action
 - [ ] Simple client: board with drag-and-drop, inbox, patch viewer, compose box
 - [ ] Desktop window using a Go webview library, with the browser as a fallback
 - [ ] Run agents in pi's RPC mode to stream a turn live, and stop or redirect it

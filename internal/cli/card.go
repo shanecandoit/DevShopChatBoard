@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"slices"
 	"strconv"
@@ -38,6 +37,20 @@ func cmdCard(p *project, args []string) error {
 
 const cardAddSynopsis = `card add "<title>" [--role R] [--priority N] [--type T] [--accept "..."] [flags]`
 
+type cardInput struct {
+	Title       string   `json:"title"`
+	Type        string   `json:"type"`
+	Priority    int      `json:"priority"`
+	Assignee    string   `json:"assignee"`
+	Reviewers   []string `json:"reviewers"`
+	Labels      []string `json:"labels"`
+	Description string   `json:"description"`
+	Acceptance  []string `json:"acceptance"`
+	DependsOn   []string `json:"depends_on"`
+	Parent      string   `json:"parent"`
+	Backlog     bool     `json:"backlog"`
+}
+
 func cardAdd(p *project, args []string) error {
 	fs := newFlags(p.env, "card add", cardAddSynopsis)
 	title := fs.String("title", "", "card title (or give it as the only argument)")
@@ -67,53 +80,68 @@ func cardAdd(p *project, args []string) error {
 		return usagef("usage: devshop %s", cardAddSynopsis)
 	}
 
-	c := &board.Card{
-		Title:       strings.TrimSpace(*title),
-		Type:        strings.ToLower(strings.TrimSpace(*typ)),
-		Status:      board.Todo,
-		Priority:    *prio,
-		Assignee:    strings.TrimSpace(*role),
-		Reviewers:   reviewers,
-		Description: strings.TrimSpace(*desc),
-		Acceptance:  accept,
-	}
-	if *backlog {
-		c.Status = board.Backlog
-	}
-	if c.Assignee != "" {
-		if err := p.checkRoles("--role", []string{c.Assignee}, false); err != nil {
-			return err
-		}
-	}
-	if err := p.checkRoles("--reviewer", reviewers, false); err != nil {
+	c, err := p.createCard(cardInput{Title: *title, Type: *typ, Priority: *prio, Assignee: *role,
+		Reviewers: reviewers, Labels: labels, Description: *desc, Acceptance: accept,
+		DependsOn: depends, Parent: *parent, Backlog: *backlog})
+	if err != nil {
 		return err
 	}
-	for _, l := range labels {
-		c.Labels = append(c.Labels, strings.ToLower(l))
+	fmt.Fprintf(p.out(), "Created %s: %s\n", c.ID, c.Title)
+	return nil
+}
+
+func (p *project) createCard(in cardInput) (*board.Card, error) {
+	c := &board.Card{
+		Title:       strings.TrimSpace(in.Title),
+		Type:        strings.ToLower(strings.TrimSpace(in.Type)),
+		Status:      board.Todo,
+		Priority:    in.Priority,
+		Assignee:    strings.TrimSpace(in.Assignee),
+		Reviewers:   in.Reviewers,
+		Description: strings.TrimSpace(in.Description),
+		Acceptance:  in.Acceptance,
 	}
-	for _, d := range depends {
+	if in.Backlog {
+		c.Status = board.Backlog
+	}
+	if err := c.Validate(); err != nil {
+		return nil, err
+	}
+	if c.Assignee != "" {
+		if err := p.checkRoles("assignee", []string{c.Assignee}, false); err != nil {
+			return nil, err
+		}
+	}
+	if err := p.checkRoles("reviewer", in.Reviewers, false); err != nil {
+		return nil, err
+	}
+	for _, label := range in.Labels {
+		if label := strings.ToLower(strings.TrimSpace(label)); label != "" {
+			c.Labels = append(c.Labels, label)
+		}
+	}
+	for _, d := range in.DependsOn {
 		id, err := p.existingCard(d)
 		if err != nil {
-			return fmt.Errorf("--depends: %w", err)
+			return nil, fmt.Errorf("--depends: %w", err)
 		}
 		c.DependsOn = append(c.DependsOn, id)
 	}
-	if *parent != "" {
-		id, err := p.existingCard(*parent)
+	if in.Parent != "" {
+		id, err := p.existingCard(in.Parent)
 		if err != nil {
-			return fmt.Errorf("--parent: %w", err)
+			return nil, fmt.Errorf("--parent: %w", err)
 		}
 		c.Parent = id
 	}
 	c.Log(board.Event{By: p.role, Event: "created"})
 	if err := p.allocateCardIDs(); err != nil {
-		return err
+		return nil, err
 	}
 	if err := p.cards.Create(c); err != nil {
-		return err
+		return nil, err
 	}
-	fmt.Fprintf(p.out(), "Created %s: %s\n", c.ID, c.Title)
-	return nil
+	return c, nil
 }
 
 // existingCard normalizes a card ID and checks that the card exists.
@@ -212,7 +240,7 @@ func cardMove(p *project, args []string) error {
 		return err
 	}
 	if *force && p.role != config.User {
-		return errors.New("only the user can use --force")
+		return permissionError{"only the user can use --force"}
 	}
 	c, err := p.cards.Get(pos[0])
 	if err != nil {

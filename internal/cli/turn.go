@@ -13,10 +13,11 @@ import (
 	"DevShopChatBoard/internal/config"
 	"DevShopChatBoard/internal/gitx"
 	"DevShopChatBoard/internal/pi"
+	"DevShopChatBoard/internal/sprint"
 	"github.com/gofrs/flock"
 )
 
-func cmdTurn(p *project, args []string) (err error) {
+func cmdTurn(p *project, args []string) error {
 	const synopsis = "turn <role> <ID>"
 	fs := newFlags(p.env, "turn", synopsis)
 	pos, err := parse(fs, args)
@@ -27,16 +28,35 @@ func cmdTurn(p *project, args []string) (err error) {
 		return err
 	}
 	if p.role != config.User {
-		return errors.New("only the user can start a Pi turn")
+		return permissionError{"only the user can start a Pi turn"}
 	}
 	role := pos[0]
 	if err := p.checkRoles("turn role", []string{role}, false); err != nil {
 		return err
 	}
-	if err := p.needSprint(); err != nil {
+	return p.withTurns(func() error {
+		var c *board.Card
+		if err := p.onSprint(func() error {
+			var err error
+			c, err = p.cards.Get(pos[1])
+			if err == nil && !canRunTurn(role, c) {
+				return fmt.Errorf("%s has no %s turn for %s", c.ID, role, c.Status)
+			}
+			return err
+		}); err != nil {
+			return err
+		}
+		return p.runCardTurn(role, c)
+	})
+}
+
+// withTurns holds the sprint's turn lock while leaving the project lock free
+// for CLI calls made by Pi.
+func (p *project) withTurns(fn func() error) (err error) {
+	if err := withProjectLock(p.root, p.needSprint); err != nil {
 		return err
 	}
-	logDir := filepath.Join(p.sprint.Dir, "logs")
+	logDir := p.logDir()
 	if err := os.MkdirAll(logDir, 0o755); err != nil {
 		return err
 	}
@@ -46,18 +66,28 @@ func cmdTurn(p *project, args []string) (err error) {
 		return err
 	}
 	if !locked {
-		return errors.New("a Pi turn is already running for this sprint")
+		return errors.New("a Pi turn or planning session is already running for this sprint")
 	}
 	defer func() { err = errors.Join(err, lock.Unlock()) }()
+	return fn()
+}
 
-	c, err := p.cards.Get(pos[1])
-	if err != nil {
-		return err
-	}
-	if !canRunTurn(role, c) {
-		return fmt.Errorf("%s has no %s turn for %s", c.ID, role, c.Status)
-	}
-	return p.runCardTurn(role, c, logDir)
+func (p *project) logDir() string { return filepath.Join(p.sprint.Dir, "logs") }
+
+// onSprint serializes a short operation and checks that the sprint captured
+// by withTurns is still active.
+func (p *project) onSprint(fn func() error) error {
+	return withProjectLock(p.root, func() error {
+		current, err := sprint.Current(p.root)
+		if err != nil {
+			return err
+		}
+		if current.ID != p.sprint.ID {
+			return fmt.Errorf("%s closed while the command was running", p.sprint.ID)
+		}
+		p.sprint = current
+		return fn()
+	})
 }
 
 func canRunTurn(role string, c *board.Card) bool {
@@ -80,7 +110,7 @@ func canRunTurn(role string, c *board.Card) bool {
 	return false
 }
 
-func (p *project) runCardTurn(role string, c *board.Card, logDir string) (err error) {
+func (p *project) runCardTurn(role string, c *board.Card) error {
 	dir := p.worktree(c)
 	if err := gitx.CheckWorktree(p.repo(), c.Branch, dir); err != nil {
 		return err
@@ -101,22 +131,34 @@ func (p *project) runCardTurn(role string, c *board.Card, logDir string) (err er
 	if err != nil {
 		return err
 	}
+	_, err = p.runModelTurn(role, c.ID, c.ID, dir, prompt)
+	return err
+}
+
+func (p *project) runModelTurn(role, task, cardID, dir, prompt string) (summary pi.Summary, err error) {
 	executable, err := os.Executable()
 	if err != nil {
-		return err
+		return summary, err
 	}
 	env := append(gitx.Identity(role),
-		"DEVSHOP_HOME="+p.root, "DEVSHOP_ROLE="+role, "DEVSHOP_SPRINT="+p.sprint.ID, "DEVSHOP_CARD="+c.ID,
+		"DEVSHOP_HOME="+p.root, "DEVSHOP_ROLE="+role, "DEVSHOP_SPRINT="+p.sprint.ID, "DEVSHOP_CARD="+cardID,
 		"PATH="+filepath.Dir(executable)+string(os.PathListSeparator)+os.Getenv("PATH"),
 	)
 	provider, model := p.cfg.ModelFor(role)
-	log, err := os.CreateTemp(logDir, time.Now().UTC().Format("20060102T150405Z")+"-"+role+"-"+c.ID+"-*.jsonl")
+	log, err := os.CreateTemp(p.logDir(), time.Now().UTC().Format("20060102T150405Z")+"-"+role+"-"+task+"-*.jsonl")
 	if err != nil {
-		return err
+		return summary, err
 	}
 	defer func() { err = errors.Join(err, log.Close()) }()
-	fmt.Fprintf(p.out(), "Running %s on %s with %s/%s\nLog %s\n", role, c.ID, provider, model, p.rel(log.Name()))
-	summary, err := pi.Run(pi.Request{
+	if err := p.env.Context.Err(); err != nil {
+		return summary, err
+	}
+	fmt.Fprintf(p.out(), "Running %s on %s with %s/%s\nLog %s\n", role, task, provider, model, p.rel(log.Name()))
+	launch := p.env.runPi
+	if launch == nil {
+		launch = pi.Run
+	}
+	summary, err = launch(pi.Request{
 		Command: p.cfg.Pi.Command, Dir: dir, Provider: provider, Model: model, Tools: p.cfg.Roles[role].Tools,
 		Prompt: prompt, Env: env, Timeout: p.cfg.Pi.TurnTimeout,
 	}, log)
@@ -125,5 +167,5 @@ func (p *project) runCardTurn(role string, c *board.Card, logDir string) (err er
 	if summary.FinalText != "" {
 		fmt.Fprintln(p.out(), firstLine(summary.FinalText, 240))
 	}
-	return err
+	return summary, err
 }

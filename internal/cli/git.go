@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -171,7 +170,7 @@ func cmdMerge(p *project, args []string) error {
 		return err
 	}
 	if p.role != config.User {
-		return errors.New("only the user can merge a card")
+		return permissionError{"only the user can merge a card"}
 	}
 	if c.Status == board.Done && c.Branch != "" {
 		return p.reconcileMerge(c)

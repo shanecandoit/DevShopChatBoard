@@ -4,6 +4,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"syscall"
 	"unsafe"
 
 	"golang.org/x/sys/windows"
@@ -31,6 +32,8 @@ func runProcess(cmd *exec.Cmd) error {
 		}
 		return errors.Join(jobErr, err)
 	}
+	// Keep terminal Ctrl+C at the DevShop process while a turn finishes.
+	cmd.SysProcAttr = &syscall.SysProcAttr{CreationFlags: windows.CREATE_NEW_PROCESS_GROUP}
 	if err := cmd.Start(); err != nil {
 		return err
 	}

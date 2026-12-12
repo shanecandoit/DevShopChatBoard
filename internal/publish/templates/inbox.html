@@ -1,0 +1,40 @@
+{{define "inbox"}}{{template "head" .}}
+<main>
+  <header class="page-title"><h1>Inbox</h1></header>
+  <div class="inbox">
+    <nav aria-label="Mail folders" class="folders panel">
+      <a href="inbox.html" data-folder="all">All mail</a>
+      <h2>By role</h2>
+      {{range .Roles}}<a href="?role={{.}}" data-folder="role" data-value="{{.}}">{{.}}</a>{{end}}
+      {{if .Cards}}<h2>By card</h2>{{end}}
+      {{range .Cards}}<a href="?thread={{.ID}}" data-folder="thread" data-value="{{.ID}}">{{.ID}} <span>{{.Title}}</span></a>{{end}}
+    </nav>
+    <section class="messages panel" aria-label="Messages">
+      <h2 id="folder-title">All mail</h2>
+      <p id="empty-folder" class="empty"{{if .Messages}} hidden{{end}}>No messages in this folder.</p>
+      <ul>
+      {{range .Messages}}
+        <li data-message="{{.ID}}" data-thread="{{.Thread}}" data-inboxes="{{join .Inboxes " "}}" data-read="{{join .ReadBy " "}}">
+          <a href="#read-{{.ID}}">
+            <span class="message-from">{{.From}} <time datetime="{{.At.Format "2006-01-02T15:04:05Z07:00"}}">{{date .At}}</time></span>
+            <strong>{{.Subject}}</strong>
+            {{if .Thread}}<span class="message-thread">{{.Thread}}</span>{{end}}
+          </a>
+        </li>
+      {{end}}
+      </ul>
+    </section>
+    <section class="reading panel" aria-label="Reading pane">
+      <p id="empty-reading" class="empty"{{if .Messages}} hidden{{end}}>Select a message to read it.</p>
+      {{range .Messages}}
+      <article id="read-{{.ID}}" data-reading="{{.ID}}">
+        <h2>{{.Subject}}</h2>
+        <p><strong>{{.From}}</strong> → {{join .To ", "}}{{if .Cc}} <span class="muted">· Cc {{join .Cc ", "}}</span>{{end}}</p>
+        <p class="muted">{{date .At}} {{if .Thread}} · {{.Thread}}{{end}}</p>
+        <div class="message-body">{{.Body}}</div>
+      </article>
+      {{end}}
+    </section>
+  </div>
+</main>
+{{template "end" .}}{{end}}

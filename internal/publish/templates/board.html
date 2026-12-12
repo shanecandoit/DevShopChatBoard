@@ -1,0 +1,28 @@
+{{define "board"}}{{template "head" .}}
+<main>
+  <header class="page-title">
+    <div>
+      <h1>Sprint board</h1>
+      <p class="muted">{{.Sprint.RepoDir}} <span aria-hidden="true">·</span> {{.Sprint.BaseBranch}} <span aria-hidden="true">·</span> {{.Sprint.Status}}</p>
+    </div>
+    {{if .Unread}}<a class="button" href="inbox.html?role=user">{{.Unread}} unread <span aria-hidden="true">↗</span></a>{{end}}
+  </header>
+  <p class="goal">{{if .Sprint.Goal}}{{.Sprint.Goal}}{{else}}{{.Sprint.Prompt}}{{end}}</p>
+  {{if not .Cards}}<p class="empty">No cards yet.</p>{{end}}
+  <div class="board" tabindex="0" aria-label="Kanban columns">
+  {{range .Columns}}
+    <section class="column status-{{.Status}}" aria-label="{{status .Status}}">
+      <h2><span class="status-dot"></span>{{status .Status}} <span class="count">{{len .Cards}}</span></h2>
+      {{range .Cards}}
+      <article class="ticket">
+        <div class="ticket-meta"><span>{{.ID}}</span><span class="priority p-{{.Priority}}">P{{.Priority}}</span></div>
+        <h3><a href="cards/{{.ID}}.html">{{.Title}}</a></h3>
+        {{if .Labels}}<ul class="labels" aria-label="Labels">{{range .Labels}}<li>{{.}}</li>{{end}}</ul>{{end}}
+        <div class="ticket-foot"><span>{{if .Assignee}}{{.Assignee}}{{else}}Unassigned{{end}}</span>{{if .ReviewFailures}}<span class="failures">{{.ReviewFailures}} failed {{if eq .ReviewFailures 1}}check{{else}}checks{{end}}</span>{{end}}</div>
+      </article>
+      {{end}}
+    </section>
+  {{end}}
+  </div>
+</main>
+{{template "end" .}}{{end}}

@@ -24,38 +24,39 @@ const (
 
 // Card is one ticket on the board. Its YAML file is the source of truth.
 type Card struct {
-	ID             string   `yaml:"id"`
-	Title          string   `yaml:"title"`
-	Type           string   `yaml:"type"`
-	Status         Status   `yaml:"status"`
-	Priority       int      `yaml:"priority"`
-	Assignee       string   `yaml:"assignee,omitempty"`
-	Reviewers      []string `yaml:"reviewers,omitempty,flow"`
-	Labels         []string `yaml:"labels,omitempty,flow"`
-	Branch         string   `yaml:"branch,omitempty"`
-	Worktree       string   `yaml:"worktree,omitempty"`
-	StartCommit    string   `yaml:"start_commit,omitempty"`
-	ReviewCommit   string   `yaml:"review_commit,omitempty"`
-	PRCommit       string   `yaml:"pr_commit,omitempty"`
-	DependsOn      []string `yaml:"depends_on,omitempty,flow"`
-	Parent         string   `yaml:"parent,omitempty"`
-	ReviewFailures int      `yaml:"review_failures"`
-	Description    string   `yaml:"description,omitempty"`
-	Acceptance     []string `yaml:"acceptance,omitempty"`
-	Tests          []string `yaml:"tests,omitempty"`
-	History        []Event  `yaml:"history,omitempty"`
+	ID             string   `yaml:"id" json:"id"`
+	Title          string   `yaml:"title" json:"title"`
+	Type           string   `yaml:"type" json:"type"`
+	Status         Status   `yaml:"status" json:"status"`
+	Priority       int      `yaml:"priority" json:"priority"`
+	Assignee       string   `yaml:"assignee,omitempty" json:"assignee,omitempty"`
+	Reviewers      []string `yaml:"reviewers,omitempty,flow" json:"reviewers,omitempty"`
+	Labels         []string `yaml:"labels,omitempty,flow" json:"labels,omitempty"`
+	Branch         string   `yaml:"branch,omitempty" json:"branch,omitempty"`
+	Worktree       string   `yaml:"worktree,omitempty" json:"worktree,omitempty"`
+	StartCommit    string   `yaml:"start_commit,omitempty" json:"start_commit,omitempty"`
+	ReviewCommit   string   `yaml:"review_commit,omitempty" json:"review_commit,omitempty"`
+	PRCommit       string   `yaml:"pr_commit,omitempty" json:"pr_commit,omitempty"`
+	DependsOn      []string `yaml:"depends_on,omitempty,flow" json:"depends_on,omitempty"`
+	Parent         string   `yaml:"parent,omitempty" json:"parent,omitempty"`
+	PlanKey        string   `yaml:"plan_key,omitempty" json:"-"`
+	ReviewFailures int      `yaml:"review_failures" json:"review_failures"`
+	Description    string   `yaml:"description,omitempty" json:"description,omitempty"`
+	Acceptance     []string `yaml:"acceptance,omitempty" json:"acceptance,omitempty"`
+	Tests          []string `yaml:"tests,omitempty" json:"tests,omitempty"`
+	History        []Event  `yaml:"history,omitempty" json:"history,omitempty"`
 }
 
 // Event is one line of a card's history.
 type Event struct {
-	At     time.Time `yaml:"at"`
-	By     string    `yaml:"by"`
-	Event  string    `yaml:"event"`
-	From   string    `yaml:"from,omitempty"`
-	To     string    `yaml:"to,omitempty"`
-	Note   string    `yaml:"note,omitempty"`
-	Commit string    `yaml:"commit,omitempty"`
-	Tests  []string  `yaml:"tests,omitempty"`
+	At     time.Time `yaml:"at" json:"at"`
+	By     string    `yaml:"by" json:"by"`
+	Event  string    `yaml:"event" json:"event"`
+	From   string    `yaml:"from,omitempty" json:"from,omitempty"`
+	To     string    `yaml:"to,omitempty" json:"to,omitempty"`
+	Note   string    `yaml:"note,omitempty" json:"note,omitempty"`
+	Commit string    `yaml:"commit,omitempty" json:"commit,omitempty"`
+	Tests  []string  `yaml:"tests,omitempty" json:"tests,omitempty"`
 }
 
 // Validate checks the fields a person might get wrong when editing by hand.

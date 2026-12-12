@@ -6,16 +6,19 @@
 package cli
 
 import (
+	"context"
 	"errors"
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"path/filepath"
 	"strings"
 
 	"DevShopChatBoard/internal/board"
 	"DevShopChatBoard/internal/config"
 	"DevShopChatBoard/internal/mail"
+	"DevShopChatBoard/internal/pi"
 	"DevShopChatBoard/internal/sprint"
 )
 
@@ -25,11 +28,13 @@ const Version = "0.1.0-dev"
 // Env is everything a command touches outside its arguments, so tests can
 // run commands without a real terminal or working directory.
 type Env struct {
-	Stdout io.Writer
-	Stderr io.Writer
-	Stdin  io.Reader
-	Dir    string                  // working directory
-	Getenv func(key string) string // environment lookup
+	Context context.Context // cancellation is observed between turns
+	Stdout  io.Writer
+	Stderr  io.Writer
+	Stdin   io.Reader
+	Dir     string                  // working directory
+	Getenv  func(key string) string // environment lookup
+	runPi   func(pi.Request, *os.File) (pi.Summary, error)
 }
 
 const usage = `devshop runs a dev shop of AI agents through one sprint at a time.
@@ -43,6 +48,11 @@ Sprint:
   close [--force]                             end the sprint
   doctor [--switch]                           check the tools and model tool calls
   turn <role> <ID>                            run one Pi turn on a card
+  plan                                        draft the sprint plan and create cards
+  step                                        run one round
+  run [--rounds N]                            run rounds while the team has work
+  publish                                     build the sprint's HTML board and inbox
+  serve [--listen HOST:PORT]                  serve the local REST API and board
 
 Cards:
   card add "<title>" [flags]                  add a card (devshop card add -h lists flags)
@@ -70,6 +80,9 @@ Environment:
 func Run(args []string, env Env) int {
 	if env.Getenv == nil {
 		env.Getenv = func(string) string { return "" }
+	}
+	if env.Context == nil {
+		env.Context = context.Background()
 	}
 	if env.Stdin == nil {
 		env.Stdin = strings.NewReader("")
@@ -122,14 +135,23 @@ func dispatch(env Env, name string, args []string) error {
 		return inProject(env, args, cmdReview)
 	case "qa":
 		return inProject(env, args, cmdQA)
-	case "doctor", "turn":
+	case "publish":
+		return inProject(env, args, cmdPublish)
+	case "serve":
+		return cmdServe(env, args)
+	case "doctor", "turn", "plan", "step", "run":
 		// Pi may call devshop itself, so do not hold the project lock.
 		p, err := openProject(env)
 		if err != nil {
 			return err
 		}
-		if name == "doctor" {
+		switch name {
+		case "doctor":
 			return cmdDoctor(p, args)
+		case "plan":
+			return cmdPlan(p, args)
+		case "run", "step":
+			return cmdRounds(p, args, name)
 		}
 		return cmdTurn(p, args)
 	case "mail":
@@ -144,6 +166,10 @@ type usageError struct{ msg string }
 func (e usageError) Error() string { return e.msg }
 
 func usagef(format string, a ...any) error { return usageError{fmt.Sprintf(format, a...)} }
+
+type permissionError struct{ msg string }
+
+func (e permissionError) Error() string { return e.msg }
 
 // project is a command's view of the devshop project it runs in.
 type project struct {
@@ -187,8 +213,8 @@ func actingRole(env Env, cfg *config.Config) (string, error) {
 		return config.User, nil
 	}
 	if !cfg.IsRole(role) {
-		return "", fmt.Errorf("DEVSHOP_ROLE is %q, which is not a role in devshop.yaml (roles: %s)",
-			role, strings.Join(cfg.RoleNames(), ", "))
+		return "", permissionError{fmt.Sprintf("DEVSHOP_ROLE is %q, which is not a role in devshop.yaml (roles: %s)",
+			role, strings.Join(cfg.RoleNames(), ", "))}
 	}
 	return role, nil
 }
@@ -197,7 +223,7 @@ func actingRole(env Env, cfg *config.Config) (string, error) {
 func (p *project) needSprint() error {
 	s, err := sprint.Current(p.root)
 	if errors.Is(err, sprint.ErrNoActive) {
-		return errors.New(`no active sprint; start one with: devshop init --repo <url-or-path> --prompt "..."`)
+		return fmt.Errorf(`%w; start one with: devshop init --repo <url-or-path> --prompt "..."`, sprint.ErrNoActive)
 	}
 	if err != nil {
 		return err

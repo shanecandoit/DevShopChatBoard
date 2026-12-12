@@ -78,7 +78,7 @@ func startSprint(env Env, root, localRepo, repo, text string) error {
 	if role, err := actingRole(env, cfg); err != nil {
 		return err
 	} else if role != config.User {
-		return errors.New("only the user can start a sprint")
+		return permissionError{"only the user can start a sprint"}
 	}
 	if cur, err := sprint.Current(root); err == nil {
 		return fmt.Errorf("%s is still active; only one sprint runs at a time. End it first with: devshop close", cur.ID)

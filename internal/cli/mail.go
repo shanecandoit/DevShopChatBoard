@@ -31,6 +31,14 @@ func cmdMail(p *project, args []string) error {
 
 const mailSendSynopsis = `mail send --to <roles> [--cc <roles>] [--thread <ID>] [--subject "..."] --body "..."`
 
+type mailInput struct {
+	To      []string `json:"to"`
+	Cc      []string `json:"cc"`
+	Subject string   `json:"subject"`
+	Body    string   `json:"body"`
+	Thread  string   `json:"thread"`
+}
+
 func mailSend(p *project, args []string) error {
 	fs := newFlags(p.env, "mail send", mailSendSynopsis)
 	var to, cc csvFlag
@@ -52,9 +60,6 @@ func mailSend(p *project, args []string) error {
 	if len(to) == 0 {
 		return usagef("usage: devshop %s", mailSendSynopsis)
 	}
-	if err := p.checkRoles("recipient", append(append([]string{}, to...), cc...), true); err != nil {
-		return err
-	}
 	text := *body
 	if text == "-" {
 		data, err := io.ReadAll(p.env.Stdin)
@@ -63,12 +68,26 @@ func mailSend(p *project, args []string) error {
 		}
 		text = string(data)
 	}
-	if strings.TrimSpace(text) == "" {
-		return usagef("the message is empty; give it with --body")
+	m, err := p.sendMail(mailInput{To: to, Cc: cc, Subject: *subject, Body: text, Thread: *thread})
+	if err != nil {
+		return err
 	}
+	fmt.Fprintf(p.out(), "Sent %s to %s.\n", m.ID, strings.Join(append(append([]string{}, to...), cc...), ", "))
+	return nil
+}
 
-	m := &mail.Message{From: p.role, To: to, Cc: cc, Subject: strings.TrimSpace(*subject), Body: strings.TrimRight(text, "\r\n") + "\n"}
-	if t := strings.TrimSpace(*thread); t != "" {
+func (p *project) sendMail(in mailInput) (*mail.Message, error) {
+	if len(in.To) == 0 {
+		return nil, usagef("a message needs at least one recipient")
+	}
+	if err := p.checkRoles("recipient", append(append([]string{}, in.To...), in.Cc...), true); err != nil {
+		return nil, err
+	}
+	if strings.TrimSpace(in.Body) == "" {
+		return nil, usagef("the message is empty; give it with --body")
+	}
+	m := &mail.Message{From: p.role, To: in.To, Cc: in.Cc, Subject: strings.TrimSpace(in.Subject), Body: strings.TrimRight(in.Body, "\r\n") + "\n"}
+	if t := strings.TrimSpace(in.Thread); t != "" {
 		m.Thread = t
 		// A thread that names a card is stored as its proper ID.
 		if c, err := p.cards.Get(t); err == nil {
@@ -82,10 +101,9 @@ func mailSend(p *project, args []string) error {
 		m.Subject = "(no subject)"
 	}
 	if err := p.mail.Send(m); err != nil {
-		return err
+		return nil, err
 	}
-	fmt.Fprintf(p.out(), "Sent %s to %s.\n", m.ID, strings.Join(append(append([]string{}, to...), cc...), ", "))
-	return nil
+	return m, nil
 }
 
 const mailListSynopsis = "mail list [--all] [--unread] [--thread T]"
@@ -175,7 +193,11 @@ func mailShow(p *project, args []string) error {
 	if !strings.HasSuffix(m.Body, "\n") {
 		fmt.Fprintln(w)
 	}
-	if m.IsFor(p.role) && m.MarkRead(p.role) {
+	return p.markRead(m, p.role)
+}
+
+func (p *project) markRead(m *mail.Message, role string) error {
+	if m.IsFor(role) && m.MarkRead(role) {
 		return p.mail.Save(m)
 	}
 	return nil

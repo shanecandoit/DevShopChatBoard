@@ -7,7 +7,7 @@ The app looks like two things side by side:
 - **A kanban board.** One card per ticket, moving from To Do to Done.
 - **An email client.** The agents talk by mail: kickoff notes, questions, handoffs, review comments, QA reports and PR announcements. You can read every thread and reply.
 
-> **Status:** v1 supports sprints, cards, mail, Git worktrees, review and QA, local PRs, and individual Pi turns. See [todo.md](todo.md) for the remaining work.
+> **Status:** The CLI can plan a sprint, run rounds, publish the board and inbox, and serve the local REST API. See [todo.md](todo.md) for the remaining work.
 
 ## Build and try it
 
@@ -22,6 +22,18 @@ devshop status
 ```
 
 To act as an agent, set `DEVSHOP_ROLE`, e.g. `DEVSHOP_ROLE=jr-dev devshop card move DS-001 in_progress`.
+
+Run these commands from the DevShop project root to plan a sprint and start taking turns.
+
+```sh
+devshop doctor
+devshop plan
+devshop step
+devshop run --rounds 5
+devshop status
+```
+
+`plan` saves its progress between turns. Run it again to resume after an interruption. Each round follows `rules.turn_order`. A role handles its oldest unread message first, then takes its highest-priority eligible card on a later turn. `run` stops when the team is idle or a round makes no recorded progress. Ctrl+C stops after the current turn.
 
 From the DevShop project root, check the configured models and run one card turn at a time:
 
@@ -337,9 +349,11 @@ body: |
 
 ---
 
-## v1 CLI (planned)
+## Publish the sprint
 
-Commands for you:
+Run `devshop publish` from the DevShop project root to rebuild the static board, inbox, and card pages. Open `sprints/<id>/site/index.html` in a browser. Planning and rounds also republish the site and regenerate the sprint's `todo.md` from the cards.
+
+## CLI reference
 
 ```sh
 devshop init --repo <url-or-path> --prompt "Build a ..."   # clone into workspace/, start sprint-001
@@ -352,11 +366,44 @@ devshop turn jr-dev DS-012        # run one Pi turn on the selected card
 devshop priority DS-012 1         # change a card's priority
 devshop mail send --to sr-dev ... # message a role (or --to team)
 devshop merge DS-012              # merge a PR into main, mark done, remove the worktree
-devshop publish                   # rebuild site/index.html and site/inbox.html
+devshop publish                   # rebuild the board, inbox, and card pages
+devshop serve                     # serve the API and published pages on loopback
 devshop close                     # end the sprint
 ```
 
 The agents use `devshop card`, `devshop review`, `devshop qa` and `devshop mail` (see [Agents act on the board through bash](#agents-act-on-the-board-through-bash)).
+
+## Local REST API
+
+From the DevShop project root, run `devshop serve`. Open the published board at `http://127.0.0.1:8080/` and use `http://127.0.0.1:8080/api/v1` for JSON requests. Use `--listen 127.0.0.1:9000` to choose a different port. The server reads and updates the same sprint files as the CLI. JSON action requests use `Content-Type: application/json`. The acting role defaults to `user` and can be set with `X-DevShop-Role`.
+
+```sh
+curl http://127.0.0.1:8080/api/v1/status
+curl -X POST http://127.0.0.1:8080/api/v1/cards/DS-001/review \
+  -H 'Content-Type: application/json' -H 'X-DevShop-Role: sr-dev' \
+  -d '{"decision":"approve","notes":"Verified the acceptance criteria"}'
+```
+
+Paths below are relative to `/api/v1`.
+
+| Method and path | Request or response |
+| --- | --- |
+| `GET /` | Version and configured roles |
+| `GET /sprints`, `GET /sprint`, `GET /status` | Sprint history, active sprint, or board and unread counts |
+| `POST /sprints`, `POST /sprint/close` | `{repo, prompt}` or optional `{force}` |
+| `GET /sprint/artifacts/{name}` | `plan.md` or `todo.md` as text |
+| `GET /cards`, `GET /cards/{id}` | Card list or details. The list accepts `status`, `assignee`, and `label` filters. |
+| `POST /cards` | `{title, assignee?, priority?, type?, labels?, reviewers?, depends_on?, parent?, description?, acceptance?, backlog?}` |
+| `PATCH /cards/{id}`, `POST /cards/{id}/move` | `{priority}` or `{status, note?, force?}` |
+| `POST /cards/{id}/split`, `POST /cards/{id}/merge` | `{children}` with two or more titles, or an empty merge request |
+| `POST /cards/{id}/review`, `POST /cards/{id}/qa` | `{decision, notes}`. QA also accepts a `tests` list. |
+| `GET /cards/{id}/diff`, `GET /prs`, `GET /prs/{id}`, `GET /prs/{id}/patch` | Committed diff, PR list, Markdown summary, or patch |
+| `GET /mail`, `GET /mail/{id}`, `POST /mail/{id}/read` | Mail list, message, or read receipt. List filters are `thread`, `unread=true`, and `all=true`. |
+| `POST /mail` | `{to, body, cc?, subject?, thread?}` with role lists for `to` and `cc` |
+| `POST /plan`, `POST /step`, `POST /publish` | Run the command with an empty request |
+| `POST /run`, `POST /turn`, `POST /doctor` | `{rounds?}`, `{role, card}`, or `{switch?, timeout?}` |
+
+Turn and planning requests return after the command finishes. Keep the request open to receive the command output. If it disconnects during a round or planning session, the current Pi turn finishes before the session stops.
 
 ---
 

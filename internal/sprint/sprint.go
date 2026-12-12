@@ -36,17 +36,17 @@ var ErrNoActive = errors.New("no active sprint")
 
 // Sprint is the contents of sprint.yaml.
 type Sprint struct {
-	ID         string     `yaml:"id"`
-	Status     string     `yaml:"status"`
-	Prompt     string     `yaml:"prompt"`
-	Repo       string     `yaml:"repo"`     // what the user gave: a URL or a path
-	RepoDir    string     `yaml:"repo_dir"` // the clone, relative to the project root
-	BaseBranch string     `yaml:"base_branch"`
-	Goal       string     `yaml:"goal,omitempty"`
-	StartedAt  time.Time  `yaml:"started_at"`
-	ClosedAt   *time.Time `yaml:"closed_at,omitempty"`
+	ID         string     `yaml:"id" json:"id"`
+	Status     string     `yaml:"status" json:"status"`
+	Prompt     string     `yaml:"prompt" json:"prompt"`
+	Repo       string     `yaml:"repo" json:"repo"`         // what the user gave: a URL or a path
+	RepoDir    string     `yaml:"repo_dir" json:"repo_dir"` // the clone, relative to the project root
+	BaseBranch string     `yaml:"base_branch" json:"base_branch"`
+	Goal       string     `yaml:"goal,omitempty" json:"goal,omitempty"`
+	StartedAt  time.Time  `yaml:"started_at" json:"started_at"`
+	ClosedAt   *time.Time `yaml:"closed_at,omitempty" json:"closed_at,omitempty"`
 
-	Dir string `yaml:"-"` // absolute path of this sprint's folder
+	Dir string `yaml:"-" json:"-"` // absolute path of this sprint's folder
 }
 
 // Root returns the sprints/ folder of a project.
